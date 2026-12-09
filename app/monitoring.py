@@ -5,8 +5,9 @@ from pathlib import Path
 
 
 MODEL_PRICES_PER_1K_TOKENS = {
-    "openai/gpt-oss-20b": {"input": 0.000075, "output": 0.0003},
-    "openai/gpt-oss-120b": {"input": 0.00015, "output": 0.0006},
+    # Published list prices checked December 9, 2026; not charges to a Free account.
+    "openai/gpt-oss-20b": {"input": 0.00017, "output": 0.00036},
+    "openai/gpt-oss-120b": {"input": 0.00033, "output": 0.00071},
     "llama-3.1-8b-instant": {"input": 0.00005, "output": 0.00008},
     "llama-3.3-70b-versatile": {"input": 0.00059, "output": 0.00079},
 }

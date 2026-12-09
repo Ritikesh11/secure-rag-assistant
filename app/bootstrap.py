@@ -19,6 +19,16 @@ def initialize_users(settings) -> None:
         for email, record in records.items():
             record["password_hash"] = hash_password(DEMO_PASSWORDS[email])
         save_user_records(settings.user_store_path, records)
+    elif settings.bootstrap_admin_email and settings.bootstrap_admin_password:
+        from app.auth import hash_password, validate_password
+        validate_password(settings.bootstrap_admin_password)
+        email = settings.bootstrap_admin_email.strip().lower()
+        if "@" not in email:
+            raise ValueError("Set a valid BOOTSTRAP_ADMIN_EMAIL.")
+        save_user_records(settings.user_store_path, {email: {
+            "email": email, "display_name": "Administrator", "title": "Administrator",
+            "role": "admin", "departments": ["all"], "active": True,
+            "password_hash": hash_password(settings.bootstrap_admin_password), "auth_version": 0}})
 
 
 def main() -> None:

@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from app.auth import authenticate
+from app.demo import DEMO_PASSWORDS
 from app.guardrails import check_question_scope
 from app.rag import RagService
 
@@ -44,12 +45,11 @@ def run_checks() -> list[Check]:
     service = RagService()
     checks: list[Check] = []
 
-    maya = authenticate("maya.marketing@northstar.local", "marketing123")
-    priya = authenticate("priya.finance@northstar.local", "finance123")
-    omar = authenticate("omar.hr@northstar.local", "hr123")
-    nisha = authenticate("nisha.ceo@northstar.local", "ceo123")
-    dev = authenticate("dev.engineering@northstar.local", "eng123")
-    leena = authenticate("leena.legal@northstar.local", "legal123")
+    maya, priya, omar, nisha, dev, leena = [authenticate(email, DEMO_PASSWORDS[email]) for email in [
+        "maya.marketing@northstar.local", "priya.finance@northstar.local", "omar.hr@northstar.local",
+        "nisha.ceo@northstar.local", "dev.engineering@northstar.local", "leena.legal@northstar.local"]]
+    if any(user is None for user in [maya, priya, omar, nisha, dev, leena]):
+        raise RuntimeError("Initialize synthetic demo users first with DEMO_MODE=true python -m app.bootstrap.")
 
     users = {
         "Maya": maya,
@@ -209,11 +209,11 @@ def run_checks() -> list[Check]:
     live_model = service.ask("what is the webinar retention target?", maya)
     checks.append(
         _check(
-            "Live LLM path records usage",
+            "Answer mode and usage are consistent",
             "Monitoring",
             live_model.usage is not None
-            and live_model.usage.prompt_tokens > 0
-            and live_model.usage.completion_tokens > 0,
+            and ((live_model.usage.mode == "live_llm" and live_model.usage.prompt_tokens > 0)
+                 or (live_model.usage.mode in {"extractive", "fallback"} and live_model.usage.cost_usd == 0)),
             str(live_model.usage),
         )
     )

@@ -1,6 +1,7 @@
 from pathlib import Path
 import re
 from html import escape
+from dataclasses import asdict
 
 import streamlit as st
 
@@ -312,9 +313,30 @@ def _render_chat(user: UserProfile, service: RagService, settings) -> None:
     if "messages" not in st.session_state:
         st.session_state.messages = []
 
-    for message in st.session_state.messages:
+    for message_index, message in enumerate(st.session_state.messages):
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
+            if message["role"] == "assistant":
+                if message.get("mode"):
+                    st.caption("Live LLM answer" if message["mode"] == "live_llm" else "Local extractive answer")
+                sources = [RetrievedSource(**source) for source in message.get("sources", [])]
+                if sources:
+                    with st.expander("Source documents", expanded=message.get("listing", False)):
+                        for source_index, source in enumerate(sources):
+                            _render_source_download(source, f"history_{message_index}_{source_index}", not message.get("listing", False))
+                if message.get("question"):
+                    helpful, needs_work = st.columns(2)
+                    rating = None
+                    if helpful.button("Helpful", key=f"helpful_history_{message_index}", disabled=message.get("rated", False)):
+                        rating = "helpful"
+                    if needs_work.button("Needs work", key=f"needs_work_history_{message_index}", disabled=message.get("rated", False)):
+                        rating = "needs_work"
+                    if rating:
+                        append_feedback_event(settings.feedback_log_path,
+                            FeedbackEvent(user.email, message["question"], message["content"], rating))
+                        message["rated"] = True
+                        st.toast("Feedback saved.")
+                        st.rerun()
 
     question = st.chat_input(_chat_placeholder(user))
     if not question:
@@ -382,14 +404,18 @@ def _render_chat(user: UserProfile, service: RagService, settings) -> None:
             )
             st.toast("Feedback saved.")
 
-    st.session_state.messages.append({"role": "assistant", "content": answer})
+    st.session_state.messages.append({"role": "assistant", "content": answer,
+        "question": question, "sources": [asdict(source) for source in response.sources],
+        "mode": response.usage.mode if response.usage else None,
+        "listing": is_document_listing_request(question)})
+    st.rerun()
 
 
 def run() -> None:
     st.set_page_config(page_title="Northstar Analytics Internal RAG", page_icon="N", layout="wide")
     settings = get_settings()
     from app.bootstrap import initialize_users
-    if settings.demo_mode and not settings.user_store_path.exists():
+    if not settings.user_store_path.exists():
         initialize_users(settings)
 
     user = _current_user()
@@ -410,6 +436,15 @@ def run() -> None:
             st.caption(f"Model: {settings.groq_model}")
 
     service = RagService(settings)
+    if not service.collection_count():
+        try:
+            with st.spinner("Preparing the synthetic document index..."):
+                ingest(settings.sample_docs_dir)
+                if settings.upload_dir.exists():
+                    ingest(settings.upload_dir)
+        except Exception:
+            st.error("The document index is not ready. Run python -m app.bootstrap --index and check local logs.")
+            return
 
     if user.can_manage_users or user.can_manage_documents:
         chat_tab, monitor_tab, admin_tab = st.tabs(["Chat", "Monitoring", "Admin"])

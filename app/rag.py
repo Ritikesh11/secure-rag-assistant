@@ -8,7 +8,7 @@ from chromadb.utils.embedding_functions import SentenceTransformerEmbeddingFunct
 from app.audit import append_audit_event, make_audit_event
 from app.config import Settings, get_settings
 from app.guardrails import check_question_scope, normalize_domain_term, redact_pii
-from app.ingest import SUPPORTED_SUFFIXES, parse_metadata, read_document_text
+from app.ingest import SUPPORTED_SUFFIXES, parse_metadata, read_document_text, get_collection
 from app.llm import LlmAnswer, generate_answer
 from app.rbac import (
     UserProfile,
@@ -221,13 +221,7 @@ class RagService:
         if self._collection is not None:
             return self._collection
 
-        embedding_function = SentenceTransformerEmbeddingFunction(model_name="all-MiniLM-L6-v2")
-        client = chromadb.PersistentClient(path=str(self.settings.chroma_dir))
-        self._collection = client.get_or_create_collection(
-            name=self.settings.collection_name,
-            embedding_function=embedding_function,
-            metadata={"hnsw:space": "cosine"},
-        )
+        self._collection = get_collection(self.settings)
         return self._collection
 
     @property
@@ -236,9 +230,9 @@ class RagService:
             return self._metadata_collection
 
         client = chromadb.PersistentClient(path=str(self.settings.chroma_dir))
-        self._metadata_collection = client.get_or_create_collection(
+        self._metadata_collection = client.get_collection(
             name=self.settings.collection_name,
-            metadata={"hnsw:space": "cosine"},
+            embedding_function=None,
         )
         return self._metadata_collection
 

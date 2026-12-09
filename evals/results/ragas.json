@@ -1,0 +1,8 @@
+{
+  "type": "ragas_llm_judge",
+  "status": "incomplete",
+  "scores": null,
+  "note": "No heuristic substitutions are permitted.",
+  "model": "openai/gpt-oss-20b",
+  "reason": "Groq preflight failed (HTTP 401); no judge scores produced."
+}

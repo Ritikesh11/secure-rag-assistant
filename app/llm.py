@@ -47,13 +47,14 @@ FALLBACK_STOPWORDS = {
     "to",
     "what",
     "whats",
+    "was",
 }
 
 
 def _terms(text: str) -> set[str]:
     terms = set()
     for word in re.findall(r"[a-zA-Z0-9]+", text.lower()):
-        if len(word) < 3 or word in FALLBACK_STOPWORDS:
+        if (len(word) < 3 and not re.fullmatch(r"[a-z]+\d+", word)) or word in FALLBACK_STOPWORDS:
             continue
         if word.endswith("ies") and len(word) > 4:
             terms.add(f"{word[:-3]}y")
@@ -89,7 +90,8 @@ def _fallback_answer(question: str, context: str) -> str:
         return "I do not have enough authorized information to answer that specific question."
 
     ranked_sentences.sort(key=lambda item: item[0], reverse=True)
-    selected = [sentence for _, sentence in ranked_sentences[:2]]
+    best = ranked_sentences[0][0]
+    selected = [sentence for score, sentence in ranked_sentences if score == best][:2]
     return redact_pii(" ".join(selected))
 
 

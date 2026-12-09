@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     groq_model: str = "openai/gpt-oss-20b"
     demo_mode: bool = False
     answer_mode: str = "auto"
+    bootstrap_admin_email: str | None = None
+    bootstrap_admin_password: str | None = Field(default=None, repr=False)
     embedding_model: str = "all-MiniLM-L6-v2"
     chroma_dir: Path = Path("./chroma_db")
     collection_name: str = "northstar_internal_docs"
