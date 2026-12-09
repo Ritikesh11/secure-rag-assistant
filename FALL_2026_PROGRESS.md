@@ -33,9 +33,9 @@ configured Groq key expired. See [baseline evidence](docs/BASELINE_2026_12_09.md
 | Monitoring | Recent 200-row totals used for daily alerts | All-row Eastern-day aggregation; daily requests, tokens, estimated cost, users and feedback |
 | Log export | No dedicated exports | Admin CSV downloads; formula neutralization |
 | Answer source | API failures interrupted chat; fallback indistinguishable | Live/extractive/fallback mode labels and zero local API token usage |
-| Tests | 36 passing | 65 passing in the recorded local run |
+| Tests | 36 passing | 69 passing in the latest recorded local run |
 | Behavior dataset | 12 authorized Q&A cases | 52 cases covering answers, access denials, injection, abstention, PDFs, greetings and typos |
-| Real judge | Fragile optional Ragas with heuristic score substitution | Four-case real-judge entrypoint; incomplete results remain incomplete |
+| Real judge | Fragile optional Ragas with heuristic score substitution | Four live cases with 16 genuine metric values; one per-case correctness gate fails |
 | Container | Whole-directory COPY; no ignore/health/init | Allowlisted build, CPU wheels, version constraints, non-root user, baked model, startup initialization and HTTP health |
 | Cloud | Potentially billable ACR Basic commands | Consumption 0..1 template, free-registry guidance, read-only spending-limit check, tested local Docker alternative |
 
@@ -54,11 +54,11 @@ configured Groq key expired. See [baseline evidence](docs/BASELINE_2026_12_09.md
 - [x] **6. Monitoring charts:** requests, actual reported API tokens, estimated
   list-price costs, active users and feedback by Eastern calendar day. These
   are not actual billing charges. Legacy mode is explicitly unknown.
-- [ ] **7. Expanded evaluations:** implementation and deterministic execution
-  complete (52/52); 65 tests and 15/15 original behavior checks pass. The
-  genuine four-question Ragas run is **blocked by the expired Groq key**.
-  Its report records `incomplete`, HTTP 401 and no scores. No substitute score
-  is presented as an LLM result.
+- [x] **7. Expanded evaluations implemented and executed:** 52/52 deterministic
+  cases, 69 local tests and 15/15 original behavior checks pass. The genuine
+  four-question Ragas run completed after local key replacement and an adapter
+  fix. **Its quality gate fails:** payroll correctness is 0.698319, below 0.700.
+  The result is retained as failed, not rounded into a pass. See details below.
 - [x] **8. Admin log exports:** audit, usage and feedback CSVs, with independent
   backend authorization checks and spreadsheet-formula neutralization.
 - [x] **9. Deployment preparation and permitted fallback:** ARM64 and AMD64
@@ -72,18 +72,54 @@ configured Groq key expired. See [baseline evidence](docs/BASELINE_2026_12_09.md
 | Check | Actual result | Evidence |
 | --- | --- | --- |
 | Original baseline tests | 36 passed | Baseline record |
-| Upgraded local tests | 65 passed | `pytest tests -q` |
-| Clean native Linux container tests | 65 passed | Same suite against the image's pinned dependencies |
+| Upgraded local tests | 69 passed | `pytest tests -q`; latest run 5.63 seconds |
+| Clean native Linux container tests | 65 passed | Earlier application suite against the image's pinned dependencies; four newer judge/dataset tests verified locally |
 | Expanded deterministic evaluation | 52/52 passed | `evals/results/deterministic.json` |
 | Original behavior checks, extractive mode | 15/15 passed | Local ignored `evals/chatbot_quality_report.md` |
-| Genuine Ragas judge | Incomplete: Groq HTTP 401 | `evals/results/ragas.json` |
+| Genuine Ragas judge | Completed; quality gate failed on one of four cases | `evals/results/ragas.json`; 16 non-missing metric values |
 | Pinned Ragas imports/metric constructors | Passed without network | Local constructor check; not a judge evaluation |
 | Local dependencies | `pip check` passed | Local environment and tested container |
 | Native ARM64 Docker | Build, HTTP health, PDF page and denied-access smoke checks passed | Local Docker engine |
 | Azure-compatible AMD64 Docker | Build, startup, HTTP health and citation/RBAC smoke checks passed under emulation | Local Docker engine |
+| Live ARM64 Docker | Live Groq answer with Employee Handbook page 2; denied finance context excluded | `secure-rag-live` on loopback port 8502 |
 | Private files in image | Non-root verified; `.env`, `.git`, `.venv`, personal docs and host logs absent | Container filesystem check |
 | Remote CI for Fall changes | Not run; changes are local | No new remote workflow result claimed |
 | Azure/Community Cloud deployment | Not performed | No account/authorization/resource created |
+
+### Genuine judge results and the remaining failure
+
+All four answers were generated live by `openai/gpt-oss-20b` on the owner's
+confirmed Free plan, not by local extraction. Ragas 0.4.3 used the same model
+as judge, Instructor JSON mode with Pydantic validation, and local MiniLM
+embeddings for the similarity component of answer correctness.
+
+| Metric | Four-case mean | Per-case threshold | Outcome |
+| --- | --- | --- | --- |
+| Faithfulness | 1.000000 | 0.800 | All four pass |
+| Context precision without reference | 1.000000, rounded | 0.700 | All four pass |
+| Context recall | 1.000000 | 0.700 | All four pass |
+| Answer correctness | 0.903055 | 0.700 | Three pass; payroll 0.698319 fails |
+
+The gate checks every case, not only the mean. Payroll's answer says five
+business days from the pay date, which manual inspection confirms in Employee
+Payroll Policy. This is a borderline semantic-judge disagreement, not evidence
+of a wrong policy answer; it still fails the configured gate. More independently
+reviewed references, judge calibration and repeatability measurements are needed
+before changing thresholds or claiming reliable general quality.
+
+The first complete run is preserved in `evals/results/ragas-initial-reference.json`:
+mean correctness 0.833406; payroll 0.566838. Its reference omitted the source's
+"of the pay date" qualifier, while the PDF reference omitted "per year". Both
+references were completed against their documents, without changing the original
+12 baseline cases or lowering any threshold. The rerun remains failed and is
+not selectively presented as a pass. Reference hashes and raw delivered answers
+are retained in the current JSON. Judge variability is a further limitation.
+
+An earlier tool-calling adapter attempt also failed to parse the model's JSON
+and encountered free-tier rate limits. Switching the supported Instructor
+adapter to JSON fixed completion of scoring. Bounded retries and a single
+evaluation worker limit requests; quota failures still remain possible. No
+heuristic values replaced missing judge scores.
 
 The deterministic checks use real MiniLM/Chroma retrieval with extractive
 generation through the app's `ask` path. They verify expected snippets, source
@@ -127,9 +163,14 @@ restricted administrative data. Chat feedback/download controls survive reruns.
 
 Groq Free plan confirmed by the owner. Current public docs list GPT-OSS 20B and
 120B on Free; the default changed to `openai/gpt-oss-20b`. Account-specific
-availability/live generation is unverified until the key is replaced locally.
+availability and live generation for 20B were verified after local key replacement.
 Public list-price estimates were refreshed from Groq's model page; Free-account
 estimated values are not charges.
+
+The current live Docker demo is `http://localhost:8502` (`secure-rag-live`). Its
+secret was injected at runtime and is not in the image or Git. The independent
+offline fallback remains `http://localhost:8503` (`secure-rag-fall-test`). Both
+are loopback-only, synthetic demo instances, not public deployments.
 
 Free Colima/Docker tools were installed and a local VM was used. No image was
 published. Builds target Apple Silicon `linux/arm64` and Azure `linux/amd64`.
@@ -145,8 +186,10 @@ for details and sources. No paid subscription or resource was enabled.
 
 ## Genuine remaining limitations
 
-- A fresh Groq Free key is required to complete live generation and the real
-  Ragas run. Rate limits can still cause incomplete judge results.
+- The four-case real judge is not fully green: payroll correctness is 0.698319
+  against 0.700. The small synthetic subset and same-model judge can introduce
+  bias; mean correctness 0.903055 is not general accuracy. Future rate limits or
+  expired keys can still cause fallback answers or incomplete evaluations.
 - Azure has no account/subscription yet; the cloud template has not been
   validated against an Azure account. Local Docker is the demonstrated fallback.
 - Tests and data are synthetic and small. A 52/52 regression pass is not a
@@ -170,7 +213,8 @@ for details and sources. No paid subscription or resource was enabled.
 
 ## Continue and demonstrate
 
-Use [the short demo guide](docs/PROFESSOR_DEMO.md). After replacing the key
-locally, run `RAGAS_EVAL_LIMIT=1 python evals/run_ragas.py` first, then the default
-four-case subset if quota permits. Review the resulting status and scores before
-updating this record. Keep heuristic, judge and human-review results distinct.
+Use [the short demo guide](docs/PROFESSOR_DEMO.md). Show the recorded judge
+results, including the payroll gate failure, without consuming new quota during
+the meeting. To rerun later, use `RAGAS_EVAL_LIMIT=1 python evals/run_ragas.py`
+first, then the default four-case subset if quota permits. Keep deterministic,
+judge and human-review results distinct; do not rerun selectively until green.

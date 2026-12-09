@@ -156,6 +156,15 @@ recall and answer correctness. `RAGAS_EVAL_LIMIT=1` reduces usage. Exit codes:
 0 passed, 1 quality failure, 2 unavailable/incomplete. No scores are invented
 when a key expires or the judge quota is exhausted. The old
 `RAGAS_JUDGE_MODE=heuristic` command now explicitly runs deterministic checks.
+The Groq judge uses Instructor JSON mode with Pydantic validation and bounded
+retries. Reports include the reference-dataset hash and per-question thresholds;
+the original failed run is retained in `ragas-initial-reference.json`. Payroll
+and PDF references were completed against their source documents rather than
+lowering the acceptance thresholds. Generator and judge use the same model, so
+these four synthetic examples are not an independent or general accuracy claim.
+The recorded run completed but **fails** one per-case correctness gate (payroll
+0.698319 < 0.700), despite mean correctness 0.903055. See the progress record for
+the initial failure, reference correction and remaining judge limitations.
 
 Synthetic-only JSON results are in `evals/results/`. Current verified results
 and limitations are recorded in [Fall progress](FALL_2026_PROGRESS.md). CI uses

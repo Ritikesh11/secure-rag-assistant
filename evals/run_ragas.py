@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 import json
+import hashlib
 import os
 from pathlib import Path
 import sys
@@ -16,6 +17,28 @@ THRESHOLDS = {
     "context_recall": 0.7,
     "answer_correctness": 0.7,
 }
+
+
+def build_judge_llm(settings):
+    import instructor
+    from groq import Groq
+    from ragas.llms import InstructorLLM
+
+    options = (
+        {"reasoning_effort": "low"} if settings.groq_model.startswith("openai/gpt-oss-") else {}
+    )
+    return InstructorLLM(
+        client=instructor.from_groq(
+            Groq(api_key=settings.groq_api_key, timeout=45, max_retries=2),
+            mode=instructor.Mode.JSON,
+        ),
+        model=settings.groq_model,
+        provider="groq",
+        temperature=0,
+        max_tokens=1200,
+        max_retries=2,
+        **options,
+    )
 
 
 def main():
@@ -54,6 +77,8 @@ def main():
         }
     )
     report["model"] = settings.groq_model
+    report["thresholds"] = THRESHOLDS
+    report["judge_output_mode"] = "validated_json"
     if not settings.groq_api_key:
         return finish(2, "Missing GROQ_API_KEY; a free-tier key is required.")
     try:
@@ -66,7 +91,9 @@ def main():
             2,
             f"Groq preflight failed (HTTP {getattr(exc, 'status_code', 'unavailable')}); no judge scores produced.",
         )
-    dataset = pd.read_csv(ROOT / "evals/ragas_subset.csv")
+    dataset_path = ROOT / "evals/ragas_subset.csv"
+    report["dataset_sha256"] = hashlib.sha256(dataset_path.read_bytes()).hexdigest()
+    dataset = pd.read_csv(dataset_path)
     limit = int(os.getenv("RAGAS_EVAL_LIMIT", "4"))
     if not 1 <= limit <= 4:
         return finish(2, "Use RAGAS_EVAL_LIMIT between 1 and 4 to bound free-tier use.")
@@ -89,28 +116,29 @@ def main():
             ],
         }
         samples.append(sample)
-        answers.append({"id": row["id"], "answer": response.answer, "mode": response.usage.mode})
+        answers.append(
+            {
+                "id": row["id"],
+                "question": row["question"],
+                "reference": row["expected_answer"],
+                "answer": response.answer,
+                "mode": response.usage.mode,
+                "prompt_tokens": response.usage.prompt_tokens,
+                "completion_tokens": response.usage.completion_tokens,
+                "estimated_cost_usd": response.usage.cost_usd,
+            }
+        )
     report["answers"] = answers
     try:
-        import instructor
         from ragas import EvaluationDataset, SingleTurnSample, evaluate
         from ragas.run_config import RunConfig
-        from ragas.llms import InstructorLLM
         from ragas.embeddings import HuggingFaceEmbeddings
         from ragas.metrics._answer_correctness import AnswerCorrectness
         from ragas.metrics._context_precision import LLMContextPrecisionWithoutReference
         from ragas.metrics._context_recall import LLMContextRecall
         from ragas.metrics._faithfulness import Faithfulness
 
-        llm = InstructorLLM(
-            client=instructor.from_groq(
-                Groq(api_key=settings.groq_api_key, timeout=45, max_retries=1)
-            ),
-            model=settings.groq_model,
-            provider="openai",
-            temperature=0,
-            max_tokens=1200,
-        )
+        llm = build_judge_llm(settings)
         embeddings = HuggingFaceEmbeddings(model=settings.embedding_model)
         metrics = [
             Faithfulness(llm=llm),
@@ -123,12 +151,12 @@ def main():
             metrics=metrics,
             embeddings=embeddings,
             raise_exceptions=False,
-            run_config=RunConfig(max_workers=1, timeout=90, max_retries=0),
+            run_config=RunConfig(max_workers=1, timeout=180, max_retries=0),
         )
         scores = result.to_pandas()[list(THRESHOLDS)]
         report["rows"] = [
-            {k: None if pd.isna(v) else float(v) for k, v in row.items()}
-            for row in scores.to_dict(orient="records")
+            {"id": answer["id"], **{k: None if pd.isna(v) else float(v) for k, v in row.items()}}
+            for answer, row in zip(answers, scores.to_dict(orient="records"), strict=True)
         ]
         report["scores"] = {
             key: None if scores[key].isna().any() else float(scores[key].mean())
@@ -144,6 +172,12 @@ def main():
             if all((scores[k] >= threshold).all() for k, threshold in THRESHOLDS.items())
             else "failed"
         )
+        report["failures"] = [
+            {"id": row["id"], "metric": metric, "score": row[metric], "threshold": threshold}
+            for row in report["rows"]
+            for metric, threshold in THRESHOLDS.items()
+            if row[metric] < threshold
+        ]
         return finish(0 if report["status"] == "passed" else 1)
     except Exception as exc:
         return finish(

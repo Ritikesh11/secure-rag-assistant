@@ -7,6 +7,18 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def build_judge_subset(cases):
+    # Semantic references retain the policy's time anchor and allowance period.
+    references = {
+        "case-02": "Payroll correction requests must be submitted within five business days of the pay date.",
+        "case-31": "The employee learning allowance is USD 600 per year.",
+    }
+    return [
+        {**cases[i], "expected_answer": references.get(cases[i]["id"], cases[i]["expected_answer"])}
+        for i in [0, 1, 9, 30]
+    ]
+
+
 def main():
     with (ROOT / "evals/eval_dataset.csv").open() as handle:
         original = list(csv.DictReader(handle))[:12]
@@ -40,7 +52,8 @@ def main():
         "100",
     ]
     for row, title, needle in zip(original, titles, needles):
-        cases.append({**row, "kind": "answer", "contains": [needle], "source_title": title})
+        base = {key: row[key] for key in ["question", "expected_answer", "user_email"]}
+        cases.append({**base, "kind": "answer", "contains": [needle], "source_title": title})
     additions = [
         (
             "maya.marketing",
@@ -278,7 +291,7 @@ def main():
         writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore")
         writer.writeheader()
         writer.writerows(cases)
-    subset = [cases[i] for i in [0, 1, 9, 30]]
+    subset = build_judge_subset(cases)
     with (ROOT / "evals/ragas_subset.csv").open("w", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore")
         writer.writeheader()
