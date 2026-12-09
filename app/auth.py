@@ -63,9 +63,12 @@ def list_demo_credentials() -> list[DemoCredential]:
     if not get_settings().demo_mode:
         return []
     from app.demo import DEMO_PASSWORDS
+
     return [DemoCredential(email, password) for email, password in DEMO_PASSWORDS.items()]
 
 
 def get_user_by_email(email: str) -> UserProfile | None:
-    user = records_to_profiles(load_user_records(get_settings().user_store_path)).get(email.strip().lower())
+    user = records_to_profiles(load_user_records(get_settings().user_store_path)).get(
+        email.strip().lower()
+    )
     return user if user and user.active else None

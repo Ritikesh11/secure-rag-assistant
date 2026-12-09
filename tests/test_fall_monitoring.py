@@ -13,11 +13,18 @@ def test_daily_cost_uses_all_rows_and_eastern_day():
 def test_daily_charts_count_requests_users_tokens_feedback():
     stamp = "2026-12-09T18:00:00+00:00"
     audits = [{"timestamp": stamp, "user_email": "demo@local"}] * 3
-    usage = [{"timestamp": stamp, "prompt_tokens": "10", "completion_tokens": "20", "total_cost_usd": "0.05"}]
+    usage = [
+        {
+            "timestamp": stamp,
+            "prompt_tokens": "10",
+            "completion_tokens": "20",
+            "total_cost_usd": "0.05",
+        }
+    ]
     feedback = [{"timestamp": stamp, "rating": "helpful"}]
     row = daily_summary(usage, audits, feedback).loc["2026-12-09"]
     assert row["requests"] == 3 and row["active_users"] == 1 and row["tokens"] == 30
-    assert row["helpful"] == 1 and row["estimated_cost_usd"] == .05
+    assert row["helpful"] == 1 and row["estimated_cost_usd"] == 0.05
 
 
 def test_csv_export_admin_only_formula_safe(tmp_path):

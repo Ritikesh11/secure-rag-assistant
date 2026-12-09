@@ -1,11 +1,15 @@
 """Scan candidate tracked files without printing secret values."""
+
 import re
 import subprocess
 from pathlib import Path
 
-PATTERNS = [re.compile(rb"gsk_[A-Za-z0-9]{20,}"), re.compile(rb"gh[pousr]_[A-Za-z0-9]{20,}"),
-            re.compile(rb"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
-            re.compile(rb"\bB\d{8}\b")]
+PATTERNS = [
+    re.compile(rb"gsk_[A-Za-z0-9]{20,}"),
+    re.compile(rb"gh[pousr]_[A-Za-z0-9]{20,}"),
+    re.compile(rb"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
+    re.compile(rb"\bB\d{8}\b"),
+]
 BANNED = {".env", "data/users.json"}
 
 
@@ -14,7 +18,15 @@ def main():
     paths = [p.decode() for p in result.stdout.split(b"\x00") if p]
     problems = []
     for name in paths:
-        if name in BANNED or any(part in {".venv", ".local", ".runtime", "chroma_db", "logs", "__pycache__"} for part in Path(name).parts) or "resume_updated" in name or "termination_project_progress_report" in name:
+        if (
+            name in BANNED
+            or any(
+                part in {".venv", ".local", ".runtime", "chroma_db", "logs", "__pycache__"}
+                for part in Path(name).parts
+            )
+            or "resume_updated" in name
+            or "termination_project_progress_report" in name
+        ):
             problems.append((name, "private/generated path"))
             continue
         path = Path(name)

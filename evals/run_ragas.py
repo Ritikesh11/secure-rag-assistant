@@ -1,41 +1,58 @@
 """Real Ragas judge scores. Missing judge results remain missing, never heuristic-filled."""
+
 from __future__ import annotations
 import json
-import math
 import os
 from pathlib import Path
 import sys
+from datetime import datetime, UTC
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-THRESHOLDS = {"faithfulness": .8, "llm_context_precision_without_reference": .7,
-              "context_recall": .7, "answer_correctness": .7}
+THRESHOLDS = {
+    "faithfulness": 0.8,
+    "llm_context_precision_without_reference": 0.7,
+    "context_recall": 0.7,
+    "answer_correctness": 0.7,
+}
 
 
 def main():
     if os.getenv("RAGAS_JUDGE_MODE", "built_in").lower() == "heuristic":
         from evals.run_regression import main as deterministic
+
         return deterministic()
     import pandas as pd
     from groq import Groq, APIError
     from app.config import get_settings
     from app.rag import RagService
     from app.rbac import DEMO_USERS
+
     output = ROOT / "evals/results/ragas.json"
     output.parent.mkdir(exist_ok=True)
-    report = {"type": "ragas_llm_judge", "status": "incomplete", "scores": None,
-              "note": "No heuristic substitutions are permitted."}
+    report = {
+        "type": "ragas_llm_judge",
+        "generated_at": datetime.now(UTC).isoformat(),
+        "status": "incomplete",
+        "scores": None,
+        "note": "No heuristic substitutions are permitted.",
+    }
 
     def finish(code, reason=None):
         if reason:
             report["reason"] = reason
-        output.write_text(json.dumps(report, indent=2, allow_nan=False)+"\n")
+        output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
         print(json.dumps(report, indent=2))
         return code
 
-    settings = get_settings().model_copy(update={"answer_mode": "live",
-        "audit_log_path": ROOT / ".local/evidence/judge-audit.csv", "usage_log_path": ROOT / ".local/evidence/judge-usage.csv"})
+    settings = get_settings().model_copy(
+        update={
+            "answer_mode": "live",
+            "audit_log_path": ROOT / ".local/evidence/judge-audit.csv",
+            "usage_log_path": ROOT / ".local/evidence/judge-usage.csv",
+        }
+    )
     report["model"] = settings.groq_model
     if not settings.groq_api_key:
         return finish(2, "Missing GROQ_API_KEY; a free-tier key is required.")
@@ -45,7 +62,10 @@ def main():
         if settings.groq_model not in available:
             return finish(2, "Configured model is not available to this account.")
     except APIError as exc:
-        return finish(2, f"Groq preflight failed (HTTP {getattr(exc, 'status_code', 'unavailable')}); no judge scores produced.")
+        return finish(
+            2,
+            f"Groq preflight failed (HTTP {getattr(exc, 'status_code', 'unavailable')}); no judge scores produced.",
+        )
     dataset = pd.read_csv(ROOT / "evals/ragas_subset.csv")
     limit = int(os.getenv("RAGAS_EVAL_LIMIT", "4"))
     if not 1 <= limit <= 4:
@@ -56,9 +76,18 @@ def main():
     for row in dataset.to_dict(orient="records"):
         response = service.ask(row["question"], DEMO_USERS[row["user_email"]])
         if not response.usage or response.usage.mode != "live_llm":
-            return finish(2, "An application answer fell back locally; live LLM evaluation is incomplete.")
-        sample = {"user_input": row["question"], "response": response.answer,
-                  "reference": row["expected_answer"], "retrieved_contexts": [s.text for s in response.sources]}
+            return finish(
+                2, "An application answer fell back locally; live LLM evaluation is incomplete."
+            )
+        sample = {
+            "user_input": row["question"],
+            "response": response.answer,
+            "reference": row["expected_answer"],
+            "retrieved_contexts": [
+                f"{s.title}" + (f", page {s.page}" if s.page else "") + "\n" + s.text
+                for s in response.sources
+            ],
+        }
         samples.append(sample)
         answers.append({"id": row["id"], "answer": response.answer, "mode": response.usage.mode})
     report["answers"] = answers
@@ -72,23 +101,54 @@ def main():
         from ragas.metrics._context_precision import LLMContextPrecisionWithoutReference
         from ragas.metrics._context_recall import LLMContextRecall
         from ragas.metrics._faithfulness import Faithfulness
-        llm = InstructorLLM(client=instructor.from_groq(Groq(api_key=settings.groq_api_key, timeout=45, max_retries=1)),
-                            model=settings.groq_model, provider="openai", temperature=0, max_tokens=1200)
+
+        llm = InstructorLLM(
+            client=instructor.from_groq(
+                Groq(api_key=settings.groq_api_key, timeout=45, max_retries=1)
+            ),
+            model=settings.groq_model,
+            provider="openai",
+            temperature=0,
+            max_tokens=1200,
+        )
         embeddings = HuggingFaceEmbeddings(model=settings.embedding_model)
-        metrics = [Faithfulness(llm=llm), LLMContextPrecisionWithoutReference(llm=llm),
-                   LLMContextRecall(llm=llm), AnswerCorrectness(llm=llm, embeddings=embeddings)]
-        result = evaluate(EvaluationDataset(samples=[SingleTurnSample(**s) for s in samples]),
-            metrics=metrics, embeddings=embeddings, raise_exceptions=False,
-            run_config=RunConfig(max_workers=1, timeout=90, max_retries=0))
+        metrics = [
+            Faithfulness(llm=llm),
+            LLMContextPrecisionWithoutReference(llm=llm),
+            LLMContextRecall(llm=llm),
+            AnswerCorrectness(llm=llm, embeddings=embeddings),
+        ]
+        result = evaluate(
+            EvaluationDataset(samples=[SingleTurnSample(**s) for s in samples]),
+            metrics=metrics,
+            embeddings=embeddings,
+            raise_exceptions=False,
+            run_config=RunConfig(max_workers=1, timeout=90, max_retries=0),
+        )
         scores = result.to_pandas()[list(THRESHOLDS)]
-        report["rows"] = [{k: None if pd.isna(v) else float(v) for k, v in row.items()} for row in scores.to_dict(orient="records")]
-        report["scores"] = {key: None if scores[key].isna().any() else float(scores[key].mean()) for key in THRESHOLDS}
+        report["rows"] = [
+            {k: None if pd.isna(v) else float(v) for k, v in row.items()}
+            for row in scores.to_dict(orient="records")
+        ]
+        report["scores"] = {
+            key: None if scores[key].isna().any() else float(scores[key].mean())
+            for key in THRESHOLDS
+        }
         if scores.isna().any().any():
-            return finish(2, "Judge returned missing scores (quota, parsing or timeout); evaluation is incomplete.")
-        report["status"] = "passed" if all((scores[k] >= threshold).all() for k, threshold in THRESHOLDS.items()) else "failed"
+            return finish(
+                2,
+                "Judge returned missing scores (quota, parsing or timeout); evaluation is incomplete.",
+            )
+        report["status"] = (
+            "passed"
+            if all((scores[k] >= threshold).all() for k, threshold in THRESHOLDS.items())
+            else "failed"
+        )
         return finish(0 if report["status"] == "passed" else 1)
     except Exception as exc:
-        return finish(2, f"Judge unavailable: {type(exc).__name__}. No heuristic score substitution.")
+        return finish(
+            2, f"Judge unavailable: {type(exc).__name__}. No heuristic score substitution."
+        )
 
 
 if __name__ == "__main__":

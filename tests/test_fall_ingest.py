@@ -49,8 +49,14 @@ def test_pdf_pages_are_not_concatenated_and_citations_match():
     ids, texts, metas = chunks_for_file(path, Path("data/sample_docs"))
     assert [meta["page"] for meta in metas] == [1, 2]
     assert "USD 600" not in texts[0]
-    context = build_llm_context("What is the learning allowance?", [RetrievedSource(
-        texts[1], metas[1]["source"], "company", "internal", "Employee Handbook", page=2)])
+    context = build_llm_context(
+        "What is the learning allowance?",
+        [
+            RetrievedSource(
+                texts[1], metas[1]["source"], "company", "internal", "Employee Handbook", page=2
+            )
+        ],
+    )
     assert "Employee Handbook, page 2" in context
 
 

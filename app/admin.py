@@ -77,9 +77,11 @@ def deactivate_user(store_path: Path, email: str, *, actor: UserProfile) -> None
     records = load_user_records(store_path)
     normalized_email = normalize_email(email)
     if normalized_email in records:
-        if records[normalized_email].get("role") == "admin" and sum(
-            r.get("role") == "admin" and r.get("active", True) for r in records.values()
-        ) <= 1:
+        if (
+            records[normalized_email].get("role") == "admin"
+            and sum(r.get("role") == "admin" and r.get("active", True) for r in records.values())
+            <= 1
+        ):
             raise ValueError("Keep at least one active administrator.")
         records[normalized_email]["active"] = False
         save_user_records(store_path, records)
@@ -108,6 +110,7 @@ def save_uploaded_document(
 ) -> Path:
     require_admin(actor)
     from app.ingest import KNOWN_DEPARTMENTS, KNOWN_CLASSIFICATIONS
+
     if department not in KNOWN_DEPARTMENTS or classification not in KNOWN_CLASSIFICATIONS:
         raise ValueError("Choose a valid department and classification.")
     suffix = Path(uploaded_file.name).suffix.lower()
@@ -119,6 +122,7 @@ def save_uploaded_document(
         raise ValueError("Upload a nonempty file no larger than 10 MB.")
     if suffix == ".pdf":
         from pypdf import PdfReader
+
         try:
             reader = PdfReader(io.BytesIO(content))
             if reader.is_encrypted or len(reader.pages) > 100:
@@ -140,8 +144,13 @@ def save_uploaded_document(
     for directory in [upload_dir, sample_dir]:
         if directory and directory.exists():
             for existing in directory.rglob("*"):
-                if existing.is_file() and hashlib.sha256(existing.read_bytes()).hexdigest() == fingerprint:
-                    raise ValueError("This content is already present. Nothing was overwritten or indexed.")
+                if (
+                    existing.is_file()
+                    and hashlib.sha256(existing.read_bytes()).hexdigest() == fingerprint
+                ):
+                    raise ValueError(
+                        "This content is already present. Nothing was overwritten or indexed."
+                    )
 
     target_dir = upload_dir / department / classification
     target_dir.mkdir(parents=True, exist_ok=True)
@@ -154,14 +163,25 @@ def save_uploaded_document(
         with target.open("xb") as handle:
             handle.write(content)
     except FileExistsError as exc:
-        raise ValueError("That filename already exists. Rename the new document; no file was overwritten.") from exc
+        raise ValueError(
+            "That filename already exists. Rename the new document; no file was overwritten."
+        ) from exc
     return target
 
 
-def upload_and_index(settings, uploaded_file, department: str, classification: str, *, actor: UserProfile):
+def upload_and_index(
+    settings, uploaded_file, department: str, classification: str, *, actor: UserProfile
+):
     from app.ingest import index_file, get_collection, source_key
-    path = save_uploaded_document(settings.upload_dir, uploaded_file, department, classification,
-                                  actor=actor, sample_dir=settings.sample_docs_dir)
+
+    path = save_uploaded_document(
+        settings.upload_dir,
+        uploaded_file,
+        department,
+        classification,
+        actor=actor,
+        sample_dir=settings.sample_docs_dir,
+    )
     try:
         collection = get_collection(settings)
         count = index_file(path, settings.upload_dir, collection)
@@ -173,4 +193,6 @@ def upload_and_index(settings, uploaded_file, department: str, classification: s
         except Exception:
             pass
         path.unlink(missing_ok=True)
-        raise RuntimeError("Indexing failed; the new upload was rolled back. Retry after checking the index.") from exc
+        raise RuntimeError(
+            "Indexing failed; the new upload was rolled back. Retry after checking the index."
+        ) from exc

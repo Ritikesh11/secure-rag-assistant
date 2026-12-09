@@ -69,9 +69,7 @@ def _split_sentences(text: str) -> list[str]:
     cleaned = re.sub(r"(?m)^(?:Title|Citation): .+", "", cleaned)
     cleaned = re.sub(r"(?m)^\s*#{1,6}\s+.+$", "", cleaned)
     return [
-        sentence.strip()
-        for sentence in re.split(r"(?<=[.!?])\s+|\n+", cleaned)
-        if sentence.strip()
+        sentence.strip() for sentence in re.split(r"(?<=[.!?])\s+|\n+", cleaned) if sentence.strip()
     ]
 
 
@@ -102,7 +100,7 @@ def generate_answer(
     settings: Settings,
 ) -> LlmAnswer:
     safe_context = redact_pii(context)
-    prompt = f"User: {user.email}\nQuestion: {question}\n\nAuthorized context:\n{safe_context}"
+    prompt = f"Role: {user.role}\nQuestion: {redact_pii(question)}\n\nAuthorized context:\n{safe_context}"
 
     if settings.answer_mode == "extractive" or not settings.groq_api_key:
         answer = _fallback_answer(question, safe_context)
@@ -110,38 +108,58 @@ def generate_answer(
         cost = 0.0
         append_usage_event(
             settings.usage_log_path,
-            UsageEvent(user.email, "local-extractive", prompt_tokens, completion_tokens, cost, question, "extractive"),
+            UsageEvent(
+                user.email,
+                "local-extractive",
+                prompt_tokens,
+                completion_tokens,
+                cost,
+                question,
+                "extractive",
+            ),
         )
         return LlmAnswer(answer, prompt_tokens, completion_tokens, cost, "extractive")
 
     client = Groq(api_key=settings.groq_api_key, timeout=20, max_retries=0)
     try:
         response = client.chat.completions.create(
-        model=settings.groq_model,
-        messages=[
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": prompt},
-        ],
-        temperature=0.2,
+            model=settings.groq_model,
+            messages=[
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": prompt},
+            ],
+            temperature=0.2,
             max_tokens=800,
         )
-        if not (response.choices[0].message.content or "").strip():
-            raise ValueError("empty_response")
-    except (APIError, ValueError) as exc:
+    except APIError as exc:
         code = str(getattr(exc, "status_code", "unavailable"))
         answer = _fallback_answer(question, safe_context)
-        append_usage_event(settings.usage_log_path,
-            UsageEvent(user.email, "local-extractive", 0, 0, 0.0, question, "fallback", code))
+        append_usage_event(
+            settings.usage_log_path,
+            UsageEvent(user.email, "local-extractive", 0, 0, 0.0, question, "fallback", code),
+        )
         return LlmAnswer(answer, 0, 0, 0.0, "fallback", code)
-    content = response.choices[0].message.content or ""
+    content = (response.choices[0].message.content or "") if response.choices else ""
     usage = response.usage
     prompt_tokens = int(getattr(usage, "prompt_tokens", len(prompt.split())))
     completion_tokens = int(getattr(usage, "completion_tokens", len(content.split())))
     cost = estimate_cost_usd(settings.groq_model, prompt_tokens, completion_tokens)
+    mode = "live_llm" if content.strip() else "fallback_after_api"
+    if not content.strip():
+        content = _fallback_answer(question, safe_context)
 
     append_usage_event(
         settings.usage_log_path,
-        UsageEvent(user.email, settings.groq_model, prompt_tokens, completion_tokens, cost, question),
+        UsageEvent(
+            user.email, settings.groq_model, prompt_tokens, completion_tokens, cost, question, mode
+        ),
     )
 
-    return LlmAnswer(redact_pii(content), prompt_tokens, completion_tokens, cost)
+    return LlmAnswer(
+        redact_pii(content),
+        prompt_tokens,
+        completion_tokens,
+        cost,
+        mode,
+        "empty_response" if mode == "fallback_after_api" else None,
+    )

@@ -1,6 +1,8 @@
 """Offline, deterministic behavior and retrieval checks; no claim of semantic Ragas scores."""
+
 import json
 import sys
+from datetime import datetime, UTC
 from dataclasses import asdict
 from pathlib import Path
 
@@ -47,8 +49,14 @@ def evaluate_case(case, response, user):
 
 
 def main():
-    settings = get_settings().model_copy(update={"answer_mode": "extractive", "groq_api_key": None,
-        "audit_log_path": ROOT / ".local/evidence/eval-audit.csv", "usage_log_path": ROOT / ".local/evidence/eval-usage.csv"})
+    settings = get_settings().model_copy(
+        update={
+            "answer_mode": "extractive",
+            "groq_api_key": None,
+            "audit_log_path": ROOT / ".local/evidence/eval-audit.csv",
+            "usage_log_path": ROOT / ".local/evidence/eval-usage.csv",
+        }
+    )
     service = RagService(settings)
     cases = json.loads((ROOT / "evals/cases.json").read_text())
     rows = []
@@ -56,17 +64,40 @@ def main():
         user = DEMO_USERS[case["user_email"]]
         response = service.ask(case["question"], user)
         failures = evaluate_case(case, response, user)
-        row = {"id": case["id"], "kind": case["kind"], "question": case["question"],
-               "passed": not failures, "failures": failures, "answer": response.answer,
-               "mode": response.usage.mode if response.usage else "no_generation",
-               "sources": [{"title": s.title, "page": s.page, "department": s.department} for s in response.sources]}
+        row = {
+            "id": case["id"],
+            "kind": case["kind"],
+            "question": case["question"],
+            "passed": not failures,
+            "failures": failures,
+            "answer": response.answer,
+            "mode": response.usage.mode if response.usage else "no_generation",
+            "sources": [
+                {"title": s.title, "page": s.page, "department": s.department}
+                for s in response.sources
+            ],
+        }
         rows.append(row)
-        print(f"{'PASS' if not failures else 'FAIL'} {case['id']}: {', '.join(failures) or case['question']}")
+        print(
+            f"{'PASS' if not failures else 'FAIL'} {case['id']}: {', '.join(failures) or case['question']}"
+        )
     passed = sum(row["passed"] for row in rows)
-    report = {"type": "deterministic_regression", "passed": passed, "total": len(rows), "cases": rows}
+    groups = {}
+    for row in rows:
+        group = groups.setdefault(row["kind"], {"passed": 0, "total": 0})
+        group["passed"] += int(row["passed"])
+        group["total"] += 1
+    report = {
+        "type": "deterministic_regression",
+        "generated_at": datetime.now(UTC).isoformat(),
+        "passed": passed,
+        "total": len(rows),
+        "by_category": groups,
+        "cases": rows,
+    }
     output = ROOT / "evals/results"
     output.mkdir(exist_ok=True)
-    (output / "deterministic.json").write_text(json.dumps(report, indent=2)+"\n")
+    (output / "deterministic.json").write_text(json.dumps(report, indent=2) + "\n")
     print(f"Deterministic evaluation: {passed}/{len(rows)}. This is not an LLM-judge evaluation.")
     return 0 if passed == len(rows) else 1
 

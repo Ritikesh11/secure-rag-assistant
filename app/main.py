@@ -6,7 +6,13 @@ from dataclasses import asdict
 import streamlit as st
 
 from app.audit import FeedbackEvent, append_feedback_event
-from app.admin import deactivate_user, parse_departments, upsert_user, reset_password, upload_and_index
+from app.admin import (
+    deactivate_user,
+    parse_departments,
+    upsert_user,
+    reset_password,
+    upload_and_index,
+)
 from app.auth import authenticate, get_user_by_email, list_demo_credentials
 from app.config import get_settings
 from app.dashboard import read_csv_rows, daily_summary, today_estimated_cost, export_log_csv
@@ -90,7 +96,10 @@ def _normalize_chat_answer(answer: str) -> str:
 
 def _render_profile_card(user: UserProfile) -> None:
     initials = "".join(part[0] for part in (user.display_name or user.email).split()[:2]).upper()
-    badges = " ".join(f'<span style="display:inline-block;padding:2px 6px;border:1px solid #999;border-radius:4px;margin:2px;">{escape(d.title())}</span>' for d in user.departments)
+    badges = " ".join(
+        f'<span style="display:inline-block;padding:2px 6px;border:1px solid #999;border-radius:4px;margin:2px;">{escape(d.title())}</span>'
+        for d in user.departments
+    )
     st.markdown(
         f"""
         <div style="border:1px solid rgba(128,128,128,.25);border-radius:8px;padding:14px;margin-bottom:12px;">
@@ -126,12 +135,18 @@ def _render_dashboard(settings, service: RagService) -> None:
     audit_col.metric("Audit Events", len(audit_rows))
     feedback_col.metric("Feedback Items", len(feedback_rows))
 
-    st.caption("Estimates use published token prices; they are not billed charges. Local answers use no API tokens. Dates: America/New_York.")
+    st.caption(
+        "Estimates use published token prices; they are not billed charges. Local answers use no API tokens. Dates: America/New_York."
+    )
     trend = daily_summary(usage_rows, audit_rows, feedback_rows)
     if not trend.empty:
-        for label, columns in [("Daily Requests", ["requests"]), ("Daily API Tokens", ["tokens"]),
-                               ("Daily Estimated Cost", ["estimated_cost_usd"]),
-                               ("Daily Active Users", ["active_users"]), ("Daily Feedback", ["helpful", "needs_work"])]:
+        for label, columns in [
+            ("Daily Requests", ["requests"]),
+            ("Daily API Tokens", ["tokens"]),
+            ("Daily Estimated Cost", ["estimated_cost_usd"]),
+            ("Daily Active Users", ["active_users"]),
+            ("Daily Feedback", ["helpful", "needs_work"]),
+        ]:
             st.subheader(label)
             st.line_chart(trend[columns])
     if daily_cost >= settings.cost_alert_daily_usd:
@@ -161,9 +176,18 @@ def _render_dashboard(settings, service: RagService) -> None:
         st.info("No feedback submitted yet.")
     if user.can_manage_users:
         st.subheader("Export Logs")
-        for name, path in [("Audit", settings.audit_log_path), ("Usage", settings.usage_log_path), ("Feedback", settings.feedback_log_path)]:
-            st.download_button(f"Download {name} CSV", export_log_csv(path, user),
-                               file_name=f"{name.lower()}.csv", mime="text/csv", key=f"export_{name}")
+        for name, path in [
+            ("Audit", settings.audit_log_path),
+            ("Usage", settings.usage_log_path),
+            ("Feedback", settings.feedback_log_path),
+        ]:
+            st.download_button(
+                f"Download {name} CSV",
+                export_log_csv(path, user),
+                file_name=f"{name.lower()}.csv",
+                mime="text/csv",
+                key=f"export_{name}",
+            )
 
 
 def _render_admin(settings) -> None:
@@ -227,7 +251,9 @@ def _render_admin(settings) -> None:
         with st.form("reset_password"):
             reset_email = st.selectbox("Account", sorted(records), key="reset_email")
             admin_password = st.text_input("Your current administrator password", type="password")
-            new_password = st.text_input("Replacement password (12-128 characters)", type="password")
+            new_password = st.text_input(
+                "Replacement password (12-128 characters)", type="password"
+            )
             confirm_password = st.text_input("Confirm replacement password", type="password")
             reset_submitted = st.form_submit_button("Reset password")
         if reset_submitted:
@@ -277,7 +303,10 @@ def _render_source_download(source: RetrievedSource, key_suffix: str, show_previ
     user = _current_user()
     from app.rbac import can_access_document
     from app.ingest import parse_metadata
-    if not user or not can_access_document(user, {"department": source.department, "classification": source.classification}):
+
+    if not user or not can_access_document(
+        user, {"department": source.department, "classification": source.classification}
+    ):
         return
     title = _source_title(source)
     st.markdown(f"**{title}**  \n{source.department} / {source.classification}")
@@ -292,7 +321,11 @@ def _render_source_download(source: RetrievedSource, key_suffix: str, show_previ
 
     allowed_roots = [get_settings().sample_docs_dir.resolve(), get_settings().upload_dir.resolve()]
     safe_path = any(source_path.resolve().is_relative_to(root) for root in allowed_roots)
-    if safe_path and source_path.is_file() and can_access_document(user, parse_metadata(source_path)):
+    if (
+        safe_path
+        and source_path.is_file()
+        and can_access_document(user, parse_metadata(source_path))
+    ):
         st.download_button(
             "Open / Download document",
             data=source_path.read_bytes(),
@@ -318,29 +351,51 @@ def _render_chat(user: UserProfile, service: RagService, settings) -> None:
             st.markdown(message["content"])
             if message["role"] == "assistant":
                 if message.get("mode"):
-                    st.caption("Live LLM answer" if message["mode"] == "live_llm" else "Local extractive answer")
+                    st.caption(
+                        "Live LLM answer"
+                        if message["mode"] == "live_llm"
+                        else "Local extractive answer"
+                    )
                 sources = [RetrievedSource(**source) for source in message.get("sources", [])]
                 if sources:
                     with st.expander("Source documents", expanded=message.get("listing", False)):
                         for source_index, source in enumerate(sources):
-                            _render_source_download(source, f"history_{message_index}_{source_index}", not message.get("listing", False))
+                            _render_source_download(
+                                source,
+                                f"history_{message_index}_{source_index}",
+                                not message.get("listing", False),
+                            )
                 if message.get("question"):
                     helpful, needs_work = st.columns(2)
                     rating = None
-                    if helpful.button("Helpful", key=f"helpful_history_{message_index}", disabled=message.get("rated", False)):
+                    if helpful.button(
+                        "Helpful",
+                        key=f"helpful_history_{message_index}",
+                        disabled=message.get("rated", False),
+                    ):
                         rating = "helpful"
-                    if needs_work.button("Needs work", key=f"needs_work_history_{message_index}", disabled=message.get("rated", False)):
+                    if needs_work.button(
+                        "Needs work",
+                        key=f"needs_work_history_{message_index}",
+                        disabled=message.get("rated", False),
+                    ):
                         rating = "needs_work"
                     if rating:
-                        append_feedback_event(settings.feedback_log_path,
-                            FeedbackEvent(user.email, message["question"], message["content"], rating))
+                        append_feedback_event(
+                            settings.feedback_log_path,
+                            FeedbackEvent(
+                                user.email, message["question"], message["content"], rating
+                            ),
+                        )
                         message["rated"] = True
                         st.toast("Feedback saved.")
                         st.rerun()
 
     question = st.chat_input(_chat_placeholder(user))
     if not question:
-        st.info("Ask an internal company question. Your login controls which sources are available.")
+        st.info(
+            "Ask an internal company question. Your login controls which sources are available."
+        )
         return
 
     st.session_state.messages.append({"role": "user", "content": question})
@@ -353,10 +408,16 @@ def _render_chat(user: UserProfile, service: RagService, settings) -> None:
         answer = _normalize_chat_answer(response.answer)
         st.markdown(answer)
         if response.usage:
-            label = "Live LLM answer" if response.usage.mode == "live_llm" else "Local extractive answer"
+            label = (
+                "Live LLM answer"
+                if response.usage.mode == "live_llm"
+                else "Local extractive answer"
+            )
             st.caption(label)
             if response.usage.error_code:
-                st.caption("The online model is unavailable; this answer uses matching document text.")
+                st.caption(
+                    "The online model is unavailable; this answer uses matching document text."
+                )
 
         if response.blocked_reason:
             st.warning(response.blocked_reason)
@@ -404,10 +465,16 @@ def _render_chat(user: UserProfile, service: RagService, settings) -> None:
             )
             st.toast("Feedback saved.")
 
-    st.session_state.messages.append({"role": "assistant", "content": answer,
-        "question": question, "sources": [asdict(source) for source in response.sources],
-        "mode": response.usage.mode if response.usage else None,
-        "listing": is_document_listing_request(question)})
+    st.session_state.messages.append(
+        {
+            "role": "assistant",
+            "content": answer,
+            "question": question,
+            "sources": [asdict(source) for source in response.sources],
+            "mode": response.usage.mode if response.usage else None,
+            "listing": is_document_listing_request(question),
+        }
+    )
     st.rerun()
 
 
@@ -415,6 +482,7 @@ def run() -> None:
     st.set_page_config(page_title="Northstar Analytics Internal RAG", page_icon="N", layout="wide")
     settings = get_settings()
     from app.bootstrap import initialize_users
+
     if not settings.user_store_path.exists():
         initialize_users(settings)
 
@@ -443,7 +511,9 @@ def run() -> None:
                 if settings.upload_dir.exists():
                     ingest(settings.upload_dir)
         except Exception:
-            st.error("The document index is not ready. Run python -m app.bootstrap --index and check local logs.")
+            st.error(
+                "The document index is not ready. Run python -m app.bootstrap --index and check local logs."
+            )
             return
 
     if user.can_manage_users or user.can_manage_documents:

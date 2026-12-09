@@ -34,8 +34,12 @@ def document_title(path: Path) -> str:
 
 
 def parse_metadata(path: Path) -> dict:
-    metadata = {"department": "company", "classification": "internal",
-                "source": source_key(path), "title": document_title(path)}
+    metadata = {
+        "department": "company",
+        "classification": "internal",
+        "source": source_key(path),
+        "title": document_title(path),
+    }
     # Only the immediate department/classification directories determine access.
     if path.parent.name.lower() in KNOWN_CLASSIFICATIONS:
         metadata["classification"] = path.parent.name.lower()
@@ -48,6 +52,7 @@ def parse_metadata(path: Path) -> dict:
 def read_document_pages(path: Path) -> list[tuple[str, int]]:
     if path.suffix.lower() == ".pdf":
         from pypdf import PdfReader
+
         reader = PdfReader(str(path))
         if reader.is_encrypted:
             raise ValueError("Encrypted PDFs are not supported.")
@@ -81,7 +86,9 @@ def get_collection(settings=None):
     client = chromadb.PersistentClient(path=str(settings.chroma_dir))
     return client.get_or_create_collection(
         name=settings.collection_name,
-        embedding_function=SentenceTransformerEmbeddingFunction(model_name=settings.embedding_model),
+        embedding_function=SentenceTransformerEmbeddingFunction(
+            model_name=settings.embedding_model
+        ),
         metadata={"hnsw:space": "cosine"},
     )
 
@@ -97,8 +104,16 @@ def chunks_for_file(path: Path, root: Path) -> tuple[list[str], list[str], list[
             chunk_hash = hashlib.sha256(chunk.encode()).hexdigest()[:16]
             ids.append(f"{document_id}:{page}:{number}:{chunk_hash}")
             chunks.append(chunk)
-            metas.append({**metadata, "document_id": document_id, "content_hash": digest,
-                          "index_root": source_key(root), "page": page, "chunk": number})
+            metas.append(
+                {
+                    **metadata,
+                    "document_id": document_id,
+                    "content_hash": digest,
+                    "index_root": source_key(root),
+                    "page": page,
+                    "chunk": number,
+                }
+            )
     return ids, chunks, metas
 
 
@@ -117,7 +132,9 @@ def index_file(path: Path, root: Path, collection=None) -> int:
 def ingest(source_dir: Path, reset: bool = False) -> int:
     if not source_dir.is_dir():
         raise ValueError(f"Document folder does not exist: {source_dir}")
-    files = sorted(p for p in source_dir.rglob("*") if p.is_file() and p.suffix.lower() in SUPPORTED_SUFFIXES)
+    files = sorted(
+        p for p in source_dir.rglob("*") if p.is_file() and p.suffix.lower() in SUPPORTED_SUFFIXES
+    )
     # Parse every file before modifying the index, so malformed input preserves the old index.
     for path in files:
         chunks_for_file(path, source_dir)
@@ -129,7 +146,9 @@ def ingest(source_dir: Path, reset: bool = False) -> int:
     count = sum(index_file(path, source_dir, collection) for path in files)
     old = collection.get(where={"index_root": source_key(source_dir)}, include=["metadatas"])
     present = {source_key(p) for p in files}
-    stale = [id_ for id_, meta in zip(old["ids"], old["metadatas"]) if meta["source"] not in present]
+    stale = [
+        id_ for id_, meta in zip(old["ids"], old["metadatas"]) if meta["source"] not in present
+    ]
     if stale:
         collection.delete(ids=stale)
     return count
@@ -138,7 +157,9 @@ def ingest(source_dir: Path, reset: bool = False) -> int:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Index synthetic company documents into Chroma.")
     parser.add_argument("--source", type=Path, default=Path("data/sample_docs"))
-    parser.add_argument("--reset", action="store_true", help="Clear the collection; rebuild uploads afterward too.")
+    parser.add_argument(
+        "--reset", action="store_true", help="Clear the collection; rebuild uploads afterward too."
+    )
     args = parser.parse_args()
     print(f"Indexed {ingest(args.source, args.reset)} chunks from {args.source}")
 

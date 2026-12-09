@@ -24,6 +24,7 @@ def total_cost(rows: list[dict[str, str]]) -> float:
 
 def daily_summary(usage_rows, audit_rows, feedback_rows, timezone="America/New_York"):
     import pandas as pd
+
     records = {}
     for kind, rows in [("usage", usage_rows), ("audit", audit_rows), ("feedback", feedback_rows)]:
         for row in rows:
@@ -31,15 +32,26 @@ def daily_summary(usage_rows, audit_rows, feedback_rows, timezone="America/New_Y
             if pd.isna(stamp):
                 continue
             day = str(stamp.tz_convert(timezone).date())
-            item = records.setdefault(day, {"requests": 0, "tokens": 0, "estimated_cost_usd": 0.,
-                                            "users": set(), "helpful": 0, "needs_work": 0})
+            item = records.setdefault(
+                day,
+                {
+                    "requests": 0,
+                    "tokens": 0,
+                    "estimated_cost_usd": 0.0,
+                    "users": set(),
+                    "helpful": 0,
+                    "needs_work": 0,
+                },
+            )
             if kind == "audit":
                 item["requests"] += 1
                 if row.get("user_email"):
                     item["users"].add(row["user_email"])
             if kind == "usage":
                 try:
-                    item["tokens"] += int(row.get("prompt_tokens", 0) or 0) + int(row.get("completion_tokens", 0) or 0)
+                    item["tokens"] += int(row.get("prompt_tokens", 0) or 0) + int(
+                        row.get("completion_tokens", 0) or 0
+                    )
                     item["estimated_cost_usd"] += float(row.get("total_cost_usd", 0) or 0)
                 except (ValueError, TypeError):
                     continue
@@ -52,6 +64,7 @@ def daily_summary(usage_rows, audit_rows, feedback_rows, timezone="America/New_Y
 
 def today_estimated_cost(usage_rows, now=None, timezone="America/New_York") -> float:
     from zoneinfo import ZoneInfo
+
     day = (now or datetime.now(UTC)).astimezone(ZoneInfo(timezone)).date()
     selected = []
     for row in usage_rows:
@@ -77,5 +90,10 @@ def export_log_csv(path: Path, actor) -> bytes:
     writer.writeheader()
     # Prevent spreadsheet formula execution when admins open exported user text.
     for row in rows:
-        writer.writerow({k: "'" + v if str(v).lstrip().startswith(("=", "+", "-", "@")) else v for k, v in row.items()})
+        writer.writerow(
+            {
+                k: "'" + v if str(v).lstrip().startswith(("=", "+", "-", "@")) else v
+                for k, v in row.items()
+            }
+        )
     return output.getvalue().encode("utf-8")

@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from app.rbac import UserProfile
+from app.guardrails import redact_pii
 
 
 @dataclass(frozen=True)
@@ -47,7 +48,7 @@ def append_audit_event(path: Path, event: AuditEvent) -> None:
             "user_email": event.user_email,
             "role": event.role,
             "departments": event.departments,
-            "question": event.question[:500],
+            "question": redact_pii(event.question[:500]),
             "status": event.status,
             "source_count": event.source_count,
             "denied_source_count": event.denied_source_count,
@@ -64,8 +65,8 @@ def append_feedback_event(path: Path, event: FeedbackEvent) -> None:
         {
             "timestamp": datetime.now(UTC).isoformat(),
             "user_email": event.user_email,
-            "question": event.question[:500],
-            "answer": event.answer[:1000],
+            "question": redact_pii(event.question[:500]),
+            "answer": redact_pii(event.answer[:1000]),
             "rating": event.rating,
         },
     )

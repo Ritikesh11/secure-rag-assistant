@@ -1,5 +1,3 @@
-from pathlib import Path
-from dataclasses import asdict
 from streamlit.testing.v1 import AppTest
 from app.rbac import DEMO_USERS
 
@@ -14,7 +12,9 @@ def app_for(user, monkeypatch):
 
 
 def test_login_no_hints_when_demo_disabled(isolated_runtime, monkeypatch):
-    monkeypatch.setattr("app.main.get_settings", lambda: isolated_runtime.model_copy(update={"demo_mode": False}))
+    monkeypatch.setattr(
+        "app.main.get_settings", lambda: isolated_runtime.model_copy(update={"demo_mode": False})
+    )
     app = AppTest.from_file("streamlit_app.py").run()
     assert not app.exception
     assert not app.expander
@@ -44,8 +44,15 @@ def test_admin_has_reset_and_exports(monkeypatch):
 
 def test_feedback_survives_rerun(isolated_runtime, monkeypatch):
     app = app_for(DEMO_USERS["maya.marketing@northstar.local"], monkeypatch)
-    app.session_state["messages"] = [{"role": "assistant", "content": "Synthetic test answer",
-        "question": "test question", "sources": [], "mode": "extractive"}]
+    app.session_state["messages"] = [
+        {
+            "role": "assistant",
+            "content": "Synthetic test answer",
+            "question": "test question",
+            "sources": [],
+            "mode": "extractive",
+        }
+    ]
     app.run()
     app.button(key="helpful_history_0").click().run()
     assert not app.exception

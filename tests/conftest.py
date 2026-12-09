@@ -1,14 +1,22 @@
 import pytest
-from app.config import Settings, get_settings
+from app.config import Settings
 from app.rbac import DEFAULT_USER_RECORDS, save_user_records
 
 
 @pytest.fixture(autouse=True)
 def isolated_runtime(tmp_path, monkeypatch):
-    settings = Settings(_env_file=None, groq_api_key=None, answer_mode="extractive", demo_mode=True,
-        user_store_path=tmp_path / "users.json", chroma_dir=tmp_path / "chroma",
-        usage_log_path=tmp_path / "usage.csv", audit_log_path=tmp_path / "audit.csv",
-        feedback_log_path=tmp_path / "feedback.csv", upload_dir=tmp_path / "uploads")
+    settings = Settings(
+        _env_file=None,
+        groq_api_key=None,
+        answer_mode="extractive",
+        demo_mode=True,
+        user_store_path=tmp_path / "users.json",
+        chroma_dir=tmp_path / "chroma",
+        usage_log_path=tmp_path / "usage.csv",
+        audit_log_path=tmp_path / "audit.csv",
+        feedback_log_path=tmp_path / "feedback.csv",
+        upload_dir=tmp_path / "uploads",
+    )
     save_user_records(settings.user_store_path, DEFAULT_USER_RECORDS)
     monkeypatch.setattr("app.auth.get_settings", lambda: settings)
     monkeypatch.setattr("app.main.get_settings", lambda: settings)

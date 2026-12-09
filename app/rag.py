@@ -3,7 +3,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import chromadb
-from chromadb.utils.embedding_functions import SentenceTransformerEmbeddingFunction
 
 from app.audit import append_audit_event, make_audit_event
 from app.config import Settings, get_settings
@@ -121,9 +120,7 @@ def _relevance_score(question: str, source: RetrievedSource) -> int:
 def _split_context_sentences(text: str) -> list[str]:
     cleaned = re.sub(r"(?m)^\s*#{1,6}\s+.+$", "", text)
     return [
-        sentence.strip()
-        for sentence in re.split(r"(?<=[.!?])\s+|\n+", cleaned)
-        if sentence.strip()
+        sentence.strip() for sentence in re.split(r"(?<=[.!?])\s+|\n+", cleaned) if sentence.strip()
     ]
 
 
@@ -321,7 +318,9 @@ class RagService:
             results.get("metadatas", []),
             strict=False,
         ):
-            source = self._source_from_metadata(user, document, metadata, allowed_requested, requested)
+            source = self._source_from_metadata(
+                user, document, metadata, allowed_requested, requested
+            )
             if not source:
                 continue
             sources_by_path.setdefault(source.source, source)
@@ -465,7 +464,9 @@ class RagService:
             )
         context = build_llm_context(question, sources)
         llm_answer = generate_answer(question, context, user, self.settings)
-        citations = sorted({f"{source.title} (page {source.page})" for source in sources if source.page})
+        citations = sorted(
+            {f"{source.title} (page {source.page})" for source in sources if source.page}
+        )
         answer = llm_answer.answer
         if citations:
             answer += "\n\nSources: " + "; ".join(citations)
