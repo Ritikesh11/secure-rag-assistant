@@ -11,6 +11,9 @@ PII_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 COMPANY_TERMS = {
+    "learning", "allowance", "meeting", "room", "equipment", "laptop", "travel", "office",
+    "reimbursement", "receipt", "invoice", "procurement", "onboarding", "performance",
+    "review", "lead", "logo", "release", "retained", "retention", "payment", "purchase",
     "northstar",
     "benefits",
     "board",

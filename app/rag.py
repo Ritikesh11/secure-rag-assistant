@@ -27,6 +27,7 @@ class RetrievedSource:
     classification: str
     title: str = ""
     distance: float | None = None
+    page: int | None = None
 
 
 @dataclass(frozen=True)
@@ -113,7 +114,7 @@ def _terms(text: str) -> set[str]:
 
 def _relevance_score(question: str, source: RetrievedSource) -> int:
     question_terms = _terms(question)
-    source_terms = _terms(f"{source.source} {source.department} {source.text}")
+    source_terms = _terms(f"{source.title} {source.text}")
     return len(question_terms & source_terms)
 
 
@@ -151,6 +152,7 @@ def build_llm_context(question: str, sources: list[RetrievedSource]) -> str:
                 f"Source: {source.source}",
                 f"Title: {source.title}",
                 f"Department: {source.department}",
+                f"Citation: {source.title}" + (f", page {source.page}" if source.page else ""),
                 _compress_source_text(question, source.text),
             ]
         )
@@ -179,9 +181,10 @@ def filter_relevant_sources(question: str, sources: list[RetrievedSource]) -> li
             sources = non_catalog_sources
 
     scored = [(source, _relevance_score(question, source)) for source in sources]
-    positive = [(source, score) for source, score in scored if score > 0]
+    minimum = 2 if len(_terms(question)) >= 3 else 1
+    positive = [(source, score) for source, score in scored if score >= minimum]
     if not positive:
-        return sources[:1]
+        return []
 
     best_score = max(score for _, score in positive)
     return [source for source, score in positive if score >= best_score]
@@ -252,6 +255,8 @@ class RagService:
             for department in requested_departments(question)
             if not can_access_department(user, department)
         }
+        if denied_departments and not (requested_departments(question) - denied_departments):
+            return RetrievalResult([], len(denied_departments))
         query_args = {
             "query_texts": [question],
             "n_results": k,
@@ -281,6 +286,7 @@ class RagService:
                     classification=str(metadata.get("classification", "internal")),
                     title=str(metadata.get("title", "")),
                     distance=float(distance) if distance is not None else None,
+                    page=int(metadata["page"]) if metadata.get("page") else None,
                 )
             )
         return RetrievalResult(
@@ -382,6 +388,8 @@ class RagService:
         )
 
     def ask(self, question: str, user: UserProfile) -> RagResponse:
+        if not user.active:
+            return RagResponse("Please sign in again.", [], "inactive_user", None)
         scope = check_question_scope(question)
         if scope.intent == "smalltalk":
             append_audit_event(
@@ -463,6 +471,10 @@ class RagService:
             )
         context = build_llm_context(question, sources)
         llm_answer = generate_answer(question, context, user, self.settings)
+        citations = sorted({f"{source.title} (page {source.page})" for source in sources if source.page})
+        answer = llm_answer.answer
+        if citations:
+            answer += "\n\nSources: " + "; ".join(citations)
         append_audit_event(
             self.settings.audit_log_path,
             make_audit_event(
@@ -475,7 +487,7 @@ class RagService:
             ),
         )
         return RagResponse(
-            answer=llm_answer.answer,
+            answer=answer,
             sources=sources,
             blocked_reason=None,
             usage=llm_answer,

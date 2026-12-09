@@ -1,4 +1,9 @@
 # Local environment and secrets
+.local/
+.backups/
+.runtime/
+.coverage
+test-results/
 .env
 .env.*
 !.env.example
@@ -21,6 +26,7 @@ __pycache__/
 chroma_db/
 logs/
 data/uploads/
+data/users.json
 
 # Generated evaluation reports
 evals/latest_results.csv

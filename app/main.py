@@ -1,13 +1,14 @@
 from pathlib import Path
 import re
+from html import escape
 
 import streamlit as st
 
 from app.audit import FeedbackEvent, append_feedback_event
-from app.admin import deactivate_user, parse_departments, save_uploaded_document, upsert_user
+from app.admin import deactivate_user, parse_departments, upsert_user, reset_password, upload_and_index
 from app.auth import authenticate, get_user_by_email, list_demo_credentials
 from app.config import get_settings
-from app.dashboard import read_csv_rows, total_cost
+from app.dashboard import read_csv_rows, daily_summary, today_estimated_cost, export_log_csv
 from app.health import collect_health_checks
 from app.ingest import ingest
 from app.rag import RagService, RetrievedSource, is_document_listing_request
@@ -26,13 +27,15 @@ def _login_view() -> UserProfile | None:
         user = authenticate(email, password)
         if user:
             st.session_state.user_email = user.email
+            st.session_state.auth_version = user.auth_version
             st.session_state.messages = []
             st.rerun()
         st.error("Invalid email or password.")
 
-    with st.expander("Demo logins"):
-        for credential in list_demo_credentials():
-            st.code(f"{credential.email} / {credential.password_hint}", language=None)
+    if get_settings().demo_mode:
+        with st.expander("Synthetic demo accounts"):
+            for credential in list_demo_credentials():
+                st.code(f"{credential.email} / {credential.demo_password}", language=None)
 
     return None
 
@@ -70,7 +73,12 @@ def _current_user() -> UserProfile | None:
     if not email:
         return None
 
-    return get_user_by_email(email)
+    user = get_user_by_email(email)
+    if not user or user.auth_version != st.session_state.get("auth_version", 0):
+        st.session_state.pop("user_email", None)
+        st.session_state.messages = []
+        return None
+    return user
 
 
 def _normalize_chat_answer(answer: str) -> str:
@@ -81,21 +89,22 @@ def _normalize_chat_answer(answer: str) -> str:
 
 def _render_profile_card(user: UserProfile) -> None:
     initials = "".join(part[0] for part in (user.display_name or user.email).split()[:2]).upper()
+    badges = " ".join(f'<span style="display:inline-block;padding:2px 6px;border:1px solid #999;border-radius:4px;margin:2px;">{escape(d.title())}</span>' for d in user.departments)
     st.markdown(
         f"""
         <div style="border:1px solid rgba(128,128,128,.25);border-radius:8px;padding:14px;margin-bottom:12px;">
           <div style="display:flex;gap:10px;align-items:center;">
             <div style="width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#1f6feb;color:white;font-weight:700;">
-              {initials}
+              {escape(initials)}
             </div>
             <div>
-              <div style="font-weight:700;">{user.display_name or user.email}</div>
-              <div style="font-size:13px;opacity:.75;">{user.title or user.role.title()}</div>
+              <div style="font-weight:700;overflow-wrap:anywhere;">{escape(user.display_name or user.email)}</div>
+              <div style="font-size:13px;opacity:.75;">{escape(user.title or user.role.title())}</div>
             </div>
           </div>
-          <div style="font-size:13px;margin-top:12px;opacity:.85;">{user.email}</div>
-          <div style="font-size:13px;margin-top:6px;">Role: <b>{user.role}</b></div>
-          <div style="font-size:13px;">Departments: <b>{", ".join(user.departments)}</b></div>
+          <div style="font-size:13px;margin-top:12px;opacity:.85;overflow-wrap:anywhere;">{escape(user.email)}</div>
+          <div style="font-size:13px;margin-top:6px;"><b>{escape(user.role.title())}</b></div>
+          <div style="font-size:13px;">{badges}</div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -103,16 +112,28 @@ def _render_profile_card(user: UserProfile) -> None:
 
 
 def _render_dashboard(settings, service: RagService) -> None:
-    usage_rows = read_csv_rows(settings.usage_log_path, limit=200)
-    audit_rows = read_csv_rows(settings.audit_log_path, limit=200)
-    feedback_rows = read_csv_rows(settings.feedback_log_path, limit=200)
+    user = _current_user()
+    if not user or not user.can_view_monitoring:
+        return
+    usage_rows = read_csv_rows(settings.usage_log_path, limit=None)
+    audit_rows = read_csv_rows(settings.audit_log_path, limit=None)
+    feedback_rows = read_csv_rows(settings.feedback_log_path, limit=None)
 
     usage_col, audit_col, feedback_col = st.columns(3)
-    usage_col.metric("Estimated Cost", f"${total_cost(usage_rows):.6f}")
+    daily_cost = today_estimated_cost(usage_rows)
+    usage_col.metric("Today's Estimated Cost", f"${daily_cost:.6f}")
     audit_col.metric("Audit Events", len(audit_rows))
     feedback_col.metric("Feedback Items", len(feedback_rows))
 
-    if total_cost(usage_rows) >= settings.cost_alert_daily_usd:
+    st.caption("Estimates use published token prices; they are not billed charges. Local answers use no API tokens. Dates: America/New_York.")
+    trend = daily_summary(usage_rows, audit_rows, feedback_rows)
+    if not trend.empty:
+        for label, columns in [("Daily Requests", ["requests"]), ("Daily API Tokens", ["tokens"]),
+                               ("Daily Estimated Cost", ["estimated_cost_usd"]),
+                               ("Daily Active Users", ["active_users"]), ("Daily Feedback", ["helpful", "needs_work"])]:
+            st.subheader(label)
+            st.line_chart(trend[columns])
+    if daily_cost >= settings.cost_alert_daily_usd:
         st.warning(f"Estimated cost is above alert threshold: ${settings.cost_alert_daily_usd:.2f}")
 
     st.subheader("Health")
@@ -137,9 +158,17 @@ def _render_dashboard(settings, service: RagService) -> None:
         st.dataframe(feedback_rows, use_container_width=True)
     else:
         st.info("No feedback submitted yet.")
+    if user.can_manage_users:
+        st.subheader("Export Logs")
+        for name, path in [("Audit", settings.audit_log_path), ("Usage", settings.usage_log_path), ("Feedback", settings.feedback_log_path)]:
+            st.download_button(f"Download {name} CSV", export_log_csv(path, user),
+                               file_name=f"{name.lower()}.csv", mime="text/csv", key=f"export_{name}")
 
 
 def _render_admin(settings) -> None:
+    actor = _current_user()
+    if not actor or not actor.can_manage_users:
+        return
     st.subheader("User Management")
     records = load_user_records(settings.user_store_path)
     st.dataframe(
@@ -178,16 +207,38 @@ def _render_admin(settings) -> None:
                     departments=parse_departments(departments),
                     active=active,
                     password=password or None,
+                    actor=actor,
                 )
                 st.success("User saved. They can sign in after refresh.")
-            except ValueError as exc:
+            except (ValueError, PermissionError) as exc:
                 st.error(str(exc))
 
     with st.expander("Deactivate user"):
         email_to_disable = st.selectbox("User", sorted(records.keys()), key="disable_user_email")
         if st.button("Deactivate selected user"):
-            deactivate_user(settings.user_store_path, email_to_disable)
-            st.success("User deactivated.")
+            try:
+                deactivate_user(settings.user_store_path, email_to_disable, actor=actor)
+                st.success("User deactivated.")
+            except ValueError as exc:
+                st.error(str(exc))
+
+    with st.expander("Reset user password"):
+        with st.form("reset_password"):
+            reset_email = st.selectbox("Account", sorted(records), key="reset_email")
+            admin_password = st.text_input("Your current administrator password", type="password")
+            new_password = st.text_input("Replacement password (12-128 characters)", type="password")
+            confirm_password = st.text_input("Confirm replacement password", type="password")
+            reset_submitted = st.form_submit_button("Reset password")
+        if reset_submitted:
+            try:
+                if not authenticate(actor.email, admin_password):
+                    raise ValueError("Administrator verification failed.")
+                if new_password != confirm_password:
+                    raise ValueError("Replacement passwords do not match.")
+                reset_password(settings.user_store_path, reset_email, new_password, actor=actor)
+                st.success("Password reset. Existing sessions expire on their next interaction.")
+            except (ValueError, PermissionError) as exc:
+                st.error(str(exc))
 
     st.subheader("Document Upload")
     uploaded_file = st.file_uploader("Upload .txt, .md, or .pdf", type=["txt", "md", "pdf"])
@@ -202,16 +253,16 @@ def _render_admin(settings) -> None:
     )
     if st.button("Save and index document", disabled=uploaded_file is None):
         try:
-            path = save_uploaded_document(
-                settings.upload_dir,
+            path, count = upload_and_index(
+                settings,
                 uploaded_file,
                 department=doc_department,
                 classification=doc_classification,
+                actor=actor,
             )
-            count = ingest(settings.upload_dir, reset=False)
-            st.success(f"Saved {path.name} and indexed {count} uploaded chunks.")
+            st.success(f"Saved {path.name}; indexed {count} chunks from this document.")
             st.info("Ask for the document by title, topic, department, or file name.")
-        except Exception as exc:
+        except (ValueError, RuntimeError, PermissionError) as exc:
             st.error(str(exc))
 
 
@@ -222,8 +273,15 @@ def _source_title(source: RetrievedSource) -> str:
 
 def _render_source_download(source: RetrievedSource, key_suffix: str, show_preview: bool) -> None:
     source_path = Path(source.source)
+    user = _current_user()
+    from app.rbac import can_access_document
+    from app.ingest import parse_metadata
+    if not user or not can_access_document(user, {"department": source.department, "classification": source.classification}):
+        return
     title = _source_title(source)
     st.markdown(f"**{title}**  \n{source.department} / {source.classification}")
+    if source.page:
+        st.caption(f"{title} | Page {source.page}")
 
     if source.distance is not None:
         st.caption(f"Retrieval distance: {source.distance:.3f}")
@@ -231,12 +289,14 @@ def _render_source_download(source: RetrievedSource, key_suffix: str, show_previ
     if show_preview:
         st.text(source.text[:700])
 
-    if source_path.exists():
+    allowed_roots = [get_settings().sample_docs_dir.resolve(), get_settings().upload_dir.resolve()]
+    safe_path = any(source_path.resolve().is_relative_to(root) for root in allowed_roots)
+    if safe_path and source_path.is_file() and can_access_document(user, parse_metadata(source_path)):
         st.download_button(
             "Open / Download document",
             data=source_path.read_bytes(),
             file_name=source_path.name,
-            key=f"download_{source.source}_{key_suffix}",
+            key=f"download_{source.source}_{source.page}_{key_suffix}",
         )
 
 
@@ -270,6 +330,11 @@ def _render_chat(user: UserProfile, service: RagService, settings) -> None:
             response = service.ask(question, user)
         answer = _normalize_chat_answer(response.answer)
         st.markdown(answer)
+        if response.usage:
+            label = "Live LLM answer" if response.usage.mode == "live_llm" else "Local extractive answer"
+            st.caption(label)
+            if response.usage.error_code:
+                st.caption("The online model is unavailable; this answer uses matching document text.")
 
         if response.blocked_reason:
             st.warning(response.blocked_reason)
@@ -323,6 +388,9 @@ def _render_chat(user: UserProfile, service: RagService, settings) -> None:
 def run() -> None:
     st.set_page_config(page_title="Northstar Analytics Internal RAG", page_icon="N", layout="wide")
     settings = get_settings()
+    from app.bootstrap import initialize_users
+    if settings.demo_mode and not settings.user_store_path.exists():
+        initialize_users(settings)
 
     user = _current_user()
     if not user:

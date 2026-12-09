@@ -1,48 +1,71 @@
 import hashlib
 import hmac
+import secrets
 from dataclasses import dataclass
 
 from app.config import get_settings
-from app.rbac import UserProfile, load_user_records, load_users
+from app.rbac import UserProfile, load_user_records, records_to_profiles, save_user_records
+
+ITERATIONS = 600_000
 
 
 @dataclass(frozen=True)
 class DemoCredential:
     email: str
-    password_hint: str
-    password_hash: str
+    demo_password: str
 
 
 def hash_password(password: str) -> str:
-    return hashlib.sha256(password.encode("utf-8")).hexdigest()
+    salt = secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), ITERATIONS)
+    return f"pbkdf2_sha256${ITERATIONS}${salt}${digest.hex()}"
+
+
+def verify_password(password: str, encoded: str) -> bool:
+    try:
+        if encoded.startswith("pbkdf2_sha256$"):
+            _, rounds, salt, expected = encoded.split("$")
+            rounds = int(rounds)
+            if not 100_000 <= rounds <= 2_000_000:
+                return False
+            actual = hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), rounds)
+            return hmac.compare_digest(actual.hex(), expected)
+        # Old SHA-256 records are upgraded immediately after successful login.
+        return len(encoded) == 64 and hmac.compare_digest(
+            hashlib.sha256(password.encode()).hexdigest(), encoded
+        )
+    except (ValueError, TypeError):
+        return False
+
+
+def validate_password(password: str) -> None:
+    if len(password) < 12 or len(password) > 128:
+        raise ValueError("Use a password between 12 and 128 characters.")
 
 
 def authenticate(email: str, password: str) -> UserProfile | None:
-    normalized_email = email.strip().lower()
     settings = get_settings()
     records = load_user_records(settings.user_store_path)
-    record = records.get(normalized_email)
+    key = email.strip().lower()
+    record = records.get(key)
     if not record or not record.get("active", True):
         return None
-
-    if not hmac.compare_digest(hash_password(password), str(record["password_hash"])):
+    encoded = str(record.get("password_hash", ""))
+    if not verify_password(password, encoded):
         return None
-
-    return load_users(settings.user_store_path).get(normalized_email)
+    if not encoded.startswith("pbkdf2_sha256$") or "password_hint" in record:
+        record["password_hash"] = hash_password(password)
+        save_user_records(settings.user_store_path, records)
+    return records_to_profiles(records).get(key)
 
 
 def list_demo_credentials() -> list[DemoCredential]:
-    records = load_user_records(get_settings().user_store_path)
-    return [
-        DemoCredential(
-            email=str(record["email"]),
-            password_hint=str(record.get("password_hint", "")),
-            password_hash=str(record["password_hash"]),
-        )
-        for record in records.values()
-        if record.get("active", True) and record.get("password_hint")
-    ]
+    if not get_settings().demo_mode:
+        return []
+    from app.demo import DEMO_PASSWORDS
+    return [DemoCredential(email, password) for email, password in DEMO_PASSWORDS.items()]
 
 
 def get_user_by_email(email: str) -> UserProfile | None:
-    return load_users(get_settings().user_store_path).get(email.strip().lower())
+    user = records_to_profiles(load_user_records(get_settings().user_store_path)).get(email.strip().lower())
+    return user if user and user.active else None

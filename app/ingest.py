@@ -1,5 +1,5 @@
 import argparse
-import shutil
+import hashlib
 from pathlib import Path
 
 import chromadb
@@ -8,35 +8,18 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from app.config import get_settings
 
-
 SUPPORTED_SUFFIXES = {".md", ".pdf", ".txt"}
 KNOWN_CLASSIFICATIONS = {"public", "internal", "confidential", "restricted"}
 KNOWN_DEPARTMENTS = {"company", "engineering", "executive", "finance", "hr", "legal", "marketing"}
+ROOT = Path(__file__).resolve().parents[1]
 
 
-def parse_metadata(path: Path) -> dict[str, str]:
-    stem_parts = path.stem.split("__")
-    metadata = {
-        "department": "company",
-        "classification": "internal",
-        "source": str(path),
-        "title": document_title(path),
-    }
-
-    normalized_parts = [part.lower() for part in path.parts]
-    for part in normalized_parts:
-        if part in KNOWN_DEPARTMENTS:
-            metadata["department"] = part
-        if part in KNOWN_CLASSIFICATIONS:
-            metadata["classification"] = part
-
-    for part in stem_parts:
-        if "-" not in part:
-            continue
-        key, value = part.split("-", 1)
-        if key in {"department", "classification"}:
-            metadata[key] = value.lower()
-    return metadata
+def source_key(path: Path) -> str:
+    resolved = path.resolve()
+    try:
+        return resolved.relative_to(ROOT).as_posix()
+    except ValueError:
+        return resolved.as_posix()
 
 
 def document_title(path: Path) -> str:
@@ -50,65 +33,114 @@ def document_title(path: Path) -> str:
     return path.stem.replace("-", " ").replace("_", " ").title()
 
 
-def load_documents(source_dir: Path) -> list[tuple[str, dict[str, str]]]:
-    docs: list[tuple[str, dict[str, str]]] = []
-    for path in sorted(source_dir.rglob("*")):
-        if path.suffix.lower() not in SUPPORTED_SUFFIXES:
-            continue
-        docs.append((read_document_text(path), parse_metadata(path)))
-    return docs
+def parse_metadata(path: Path) -> dict:
+    metadata = {"department": "company", "classification": "internal",
+                "source": source_key(path), "title": document_title(path)}
+    # Only the immediate department/classification directories determine access.
+    if path.parent.name.lower() in KNOWN_CLASSIFICATIONS:
+        metadata["classification"] = path.parent.name.lower()
+        metadata["department"] = path.parent.parent.name.lower()
+    if metadata["department"] not in KNOWN_DEPARTMENTS:
+        raise ValueError("Unknown document department.")
+    return metadata
+
+
+def read_document_pages(path: Path) -> list[tuple[str, int]]:
+    if path.suffix.lower() == ".pdf":
+        from pypdf import PdfReader
+        reader = PdfReader(str(path))
+        if reader.is_encrypted:
+            raise ValueError("Encrypted PDFs are not supported.")
+        if len(reader.pages) > 100:
+            raise ValueError("PDFs must contain at most 100 pages.")
+        pages = [(page.extract_text() or "", number) for number, page in enumerate(reader.pages, 1)]
+    else:
+        pages = [(path.read_text(encoding="utf-8"), 0)]
+    if not any(text.strip() for text, _ in pages):
+        raise ValueError("No extractable text. Scanned PDFs need OCR before upload.")
+    return pages
 
 
 def read_document_text(path: Path) -> str:
-    if path.suffix.lower() == ".pdf":
-        try:
-            from pypdf import PdfReader
-        except ImportError as exc:
-            raise RuntimeError("Install pypdf to ingest PDF files: pip install pypdf") from exc
-
-        reader = PdfReader(str(path))
-        return "\n".join(page.extract_text() or "" for page in reader.pages)
-
-    return path.read_text(encoding="utf-8")
+    return "\n".join(text for text, _ in read_document_pages(path))
 
 
-def ingest(source_dir: Path, reset: bool = False) -> int:
-    settings = get_settings()
-    if reset and settings.chroma_dir.exists():
-        shutil.rmtree(settings.chroma_dir)
+def load_documents(source_dir: Path) -> list[tuple[str, dict]]:
+    docs = []
+    for path in sorted(source_dir.rglob("*")):
+        if path.is_file() and path.suffix.lower() in SUPPORTED_SUFFIXES:
+            metadata = parse_metadata(path)
+            for text, page in read_document_pages(path):
+                if text.strip():
+                    docs.append((text, {**metadata, "page": page}))
+    return docs
 
+
+def get_collection(settings=None):
+    settings = settings or get_settings()
     client = chromadb.PersistentClient(path=str(settings.chroma_dir))
-    embedding_function = SentenceTransformerEmbeddingFunction(model_name="all-MiniLM-L6-v2")
-    collection = client.get_or_create_collection(
+    return client.get_or_create_collection(
         name=settings.collection_name,
-        embedding_function=embedding_function,
+        embedding_function=SentenceTransformerEmbeddingFunction(model_name=settings.embedding_model),
         metadata={"hnsw:space": "cosine"},
     )
 
+
+def chunks_for_file(path: Path, root: Path) -> tuple[list[str], list[str], list[dict]]:
+    metadata = parse_metadata(path)
+    document_id = hashlib.sha256(metadata["source"].encode()).hexdigest()
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
     splitter = RecursiveCharacterTextSplitter(chunk_size=900, chunk_overlap=120)
-    ids: list[str] = []
-    chunks: list[str] = []
-    metadatas: list[dict[str, str]] = []
-
-    for doc_index, (text, metadata) in enumerate(load_documents(source_dir)):
-        for chunk_index, chunk in enumerate(splitter.split_text(text)):
-            ids.append(f"{Path(metadata['source']).stem}-{doc_index}-{chunk_index}")
+    ids, chunks, metas = [], [], []
+    for text, page in read_document_pages(path):
+        for number, chunk in enumerate(splitter.split_text(text)):
+            chunk_hash = hashlib.sha256(chunk.encode()).hexdigest()[:16]
+            ids.append(f"{document_id}:{page}:{number}:{chunk_hash}")
             chunks.append(chunk)
-            metadatas.append(metadata)
+            metas.append({**metadata, "document_id": document_id, "content_hash": digest,
+                          "index_root": source_key(root), "page": page, "chunk": number})
+    return ids, chunks, metas
 
+
+def index_file(path: Path, root: Path, collection=None) -> int:
+    collection = collection if collection is not None else get_collection()
+    ids, chunks, metas = chunks_for_file(path, root)
+    old_ids = collection.get(where={"source": source_key(path)}, include=[])["ids"]
     if chunks:
-        collection.upsert(ids=ids, documents=chunks, metadatas=metadatas)
-
+        collection.upsert(ids=ids, documents=chunks, metadatas=metas)
+    stale = sorted(set(old_ids) - set(ids))
+    if stale:
+        collection.delete(ids=stale)
     return len(chunks)
 
 
+def ingest(source_dir: Path, reset: bool = False) -> int:
+    if not source_dir.is_dir():
+        raise ValueError(f"Document folder does not exist: {source_dir}")
+    files = sorted(p for p in source_dir.rglob("*") if p.is_file() and p.suffix.lower() in SUPPORTED_SUFFIXES)
+    # Parse every file before modifying the index, so malformed input preserves the old index.
+    for path in files:
+        chunks_for_file(path, source_dir)
+    collection = get_collection()
+    if reset:
+        existing = collection.get(include=[])["ids"]
+        if existing:
+            collection.delete(ids=existing)
+    count = sum(index_file(path, source_dir, collection) for path in files)
+    old = collection.get(where={"index_root": source_key(source_dir)}, include=["metadatas"])
+    present = {source_key(p) for p in files}
+    stale = [id_ for id_, meta in zip(old["ids"], old["metadatas"]) if meta["source"] not in present]
+    if stale:
+        collection.delete(ids=stale)
+    return count
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Ingest Northstar Analytics documents into Chroma.")
+    parser = argparse.ArgumentParser(description="Index synthetic company documents into Chroma.")
     parser.add_argument("--source", type=Path, default=Path("data/sample_docs"))
-    parser.add_argument("--reset", action="store_true")
+    parser.add_argument("--reset", action="store_true", help="Clear the collection; rebuild uploads afterward too.")
     args = parser.parse_args()
-    count = ingest(args.source, reset=args.reset)
-    print(f"Ingested {count} chunks from {args.source}")
+    print(f"Indexed {ingest(args.source, args.reset)} chunks from {args.source}")
 
 
 if __name__ == "__main__":

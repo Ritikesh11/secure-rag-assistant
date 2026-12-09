@@ -5,6 +5,8 @@ from pathlib import Path
 
 
 MODEL_PRICES_PER_1K_TOKENS = {
+    "openai/gpt-oss-20b": {"input": 0.000075, "output": 0.0003},
+    "openai/gpt-oss-120b": {"input": 0.00015, "output": 0.0006},
     "llama-3.1-8b-instant": {"input": 0.00005, "output": 0.00008},
     "llama-3.3-70b-versatile": {"input": 0.00059, "output": 0.00079},
 }
@@ -18,6 +20,8 @@ class UsageEvent:
     completion_tokens: int
     total_cost_usd: float
     question: str
+    mode: str = "live_llm"
+    error_code: str = ""
 
 
 def estimate_cost_usd(model: str, prompt_tokens: int, completion_tokens: int) -> float:
@@ -35,18 +39,24 @@ def estimate_cost_usd(model: str, prompt_tokens: int, completion_tokens: int) ->
 def append_usage_event(path: Path, event: UsageEvent) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     exists = path.exists()
+    fields = ["timestamp", "user_email", "model", "prompt_tokens", "completion_tokens",
+              "total_cost_usd", "question", "mode", "error_code"]
+    if exists:
+        with path.open(newline="", encoding="utf-8") as handle:
+            reader = csv.DictReader(handle)
+            old_fields = reader.fieldnames
+            old_rows = list(reader)
+        if old_fields != fields:
+            with path.open("w", newline="", encoding="utf-8") as handle:
+                writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore")
+                writer.writeheader()
+                for row in old_rows:
+                    row["mode"] = "legacy_unknown"
+                    writer.writerow(row)
     with path.open("a", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(
             handle,
-            fieldnames=[
-                "timestamp",
-                "user_email",
-                "model",
-                "prompt_tokens",
-                "completion_tokens",
-                "total_cost_usd",
-                "question",
-            ],
+            fieldnames=fields,
         )
         if not exists:
             writer.writeheader()
@@ -59,6 +69,8 @@ def append_usage_event(path: Path, event: UsageEvent) -> None:
                 "completion_tokens": event.completion_tokens,
                 "total_cost_usd": event.total_cost_usd,
                 "question": event.question[:500],
+                "mode": event.mode,
+                "error_code": event.error_code,
             }
         )
 
