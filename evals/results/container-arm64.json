@@ -1,0 +1,13 @@
+{
+  "architecture": "aarch64",
+  "health": "passed",
+  "non_root": true,
+  "private_paths_absent": true,
+  "chunks": 38,
+  "idempotent_indexing": "passed",
+  "company_pdf_page": 2,
+  "finance_pdf_page": 2,
+  "denied_access": "passed",
+  "upload_index_and_duplicate_detection": "passed",
+  "mode": "extractive"
+}

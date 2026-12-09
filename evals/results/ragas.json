@@ -1,5 +1,6 @@
 {
   "type": "ragas_llm_judge",
+  "generated_at": "2026-12-09T21:20:32.792955+00:00",
   "status": "incomplete",
   "scores": null,
   "note": "No heuristic substitutions are permitted.",
