@@ -1,0 +1,4 @@
+-r requirements.txt
+pytest==9.0.3
+ragas==0.4.3
+instructor==1.15.1

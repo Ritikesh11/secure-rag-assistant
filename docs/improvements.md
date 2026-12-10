@@ -1,5 +1,9 @@
 # Improvements Roadmap
 
+This is the original longer production roadmap. The scoped Fall work and actual
+results are recorded in [FALL_2026_PROGRESS.md](../FALL_2026_PROGRESS.md). Cloud
+ideas below are future work, may cost money, and were not executed in this phase.
+
 ## Added In The Local Demo
 
 - Login screen with department-specific demo users.

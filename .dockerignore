@@ -1,0 +1,11 @@
+# Allowlist: personal files, secrets and local state never enter the build context.
+**
+!Dockerfile
+!requirements.txt
+!requirements.lock
+!streamlit_app.py
+!app/
+!app/*.py
+!data/
+!data/sample_docs/
+!data/sample_docs/**

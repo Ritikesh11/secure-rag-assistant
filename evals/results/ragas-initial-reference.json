@@ -1,0 +1,84 @@
+{
+  "type": "ragas_llm_judge",
+  "generated_at": "2026-12-09T22:35:28.256200+00:00",
+  "status": "failed",
+  "scores": {
+    "faithfulness": 1.0,
+    "llm_context_precision_without_reference": 0.9999999999,
+    "context_recall": 1.0,
+    "answer_correctness": 0.8334060105098506
+  },
+  "note": "No heuristic substitutions are permitted.",
+  "model": "openai/gpt-oss-20b",
+  "thresholds": {
+    "faithfulness": 0.8,
+    "llm_context_precision_without_reference": 0.7,
+    "context_recall": 0.7,
+    "answer_correctness": 0.7
+  },
+  "judge_output_mode": "validated_json",
+  "answers": [
+    {
+      "id": "case-01",
+      "answer": "Q4 revenue was **USD\u202f18.4\u202fmillion**\u3010Q4 Financial Report\u3011.",
+      "mode": "live_llm",
+      "prompt_tokens": 284,
+      "completion_tokens": 92,
+      "estimated_cost_usd": 8.1e-05
+    },
+    {
+      "id": "case-02",
+      "answer": "The payroll correction window is **five business days** from the pay date. (Employee Payroll Policy)",
+      "mode": "live_llm",
+      "prompt_tokens": 289,
+      "completion_tokens": 77,
+      "estimated_cost_usd": 7.7e-05
+    },
+    {
+      "id": "case-10",
+      "answer": "The webinar retention target is 48% attendance through the final ten minutes.",
+      "mode": "live_llm",
+      "prompt_tokens": 300,
+      "completion_tokens": 63,
+      "estimated_cost_usd": 7.4e-05
+    },
+    {
+      "id": "case-31",
+      "answer": "The employee learning allowance is USD\u202f600 per year. (Employee Handbook, page\u202f2)\n\nSources: Employee Handbook (page 2)",
+      "mode": "live_llm",
+      "prompt_tokens": 275,
+      "completion_tokens": 56,
+      "estimated_cost_usd": 6.7e-05
+    }
+  ],
+  "rows": [
+    {
+      "id": "case-01",
+      "faithfulness": 1.0,
+      "llm_context_precision_without_reference": 0.9999999999,
+      "context_recall": 1.0,
+      "answer_correctness": 0.9353821964563718
+    },
+    {
+      "id": "case-02",
+      "faithfulness": 1.0,
+      "llm_context_precision_without_reference": 0.9999999999,
+      "context_recall": 1.0,
+      "answer_correctness": 0.56683792013701
+    },
+    {
+      "id": "case-10",
+      "faithfulness": 1.0,
+      "llm_context_precision_without_reference": 0.9999999999,
+      "context_recall": 1.0,
+      "answer_correctness": 1.0
+    },
+    {
+      "id": "case-31",
+      "faithfulness": 1.0,
+      "llm_context_precision_without_reference": 0.9999999999,
+      "context_recall": 1.0,
+      "answer_correctness": 0.8314039254460213
+    }
+  ]
+}

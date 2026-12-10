@@ -1,6 +1,7 @@
 # Engineering Document Catalog
 
-Engineering users can retrieve Platform Reliability Report and Engineering Document Catalog.
-Engineering questions can cover uptime targets, ingestion retries, vector database backups, model timeout handling, disaster recovery tests, and post-incident review rules.
-Users outside engineering cannot access confidential engineering documents unless they are executives or admins.
+Synthetic engineering documents:
 
+- Backup Retention (confidential; backup-retention.md)
+- Platform Reliability Report (confidential; platform-reliability-report.md)
+- Release Checklist (confidential; release-checklist.md)

@@ -1,0 +1,101 @@
+{
+  "type": "ragas_llm_judge",
+  "generated_at": "2026-12-09T22:40:24.089727+00:00",
+  "status": "failed",
+  "scores": {
+    "faithfulness": 1.0,
+    "llm_context_precision_without_reference": 0.9999999999,
+    "context_recall": 1.0,
+    "answer_correctness": 0.9030551015887187
+  },
+  "note": "No heuristic substitutions are permitted.",
+  "model": "openai/gpt-oss-20b",
+  "thresholds": {
+    "faithfulness": 0.8,
+    "llm_context_precision_without_reference": 0.7,
+    "context_recall": 0.7,
+    "answer_correctness": 0.7
+  },
+  "judge_output_mode": "validated_json",
+  "dataset_sha256": "c9fa5d162558e58cf204d4bf17426838f8d166afceb79dcae8f001b919eb918b",
+  "answers": [
+    {
+      "id": "case-01",
+      "question": "What was Q4 revenue?",
+      "reference": "Northstar Analytics Q4 revenue was USD 18.4M.",
+      "answer": "Q4 revenue was **USD\u202f18.4\u202fmillion**\u3010Q4 Financial Report\u3011.",
+      "mode": "live_llm",
+      "prompt_tokens": 284,
+      "completion_tokens": 88,
+      "estimated_cost_usd": 8e-05
+    },
+    {
+      "id": "case-02",
+      "question": "What is the payroll correction window?",
+      "reference": "Payroll correction requests must be submitted within five business days of the pay date.",
+      "answer": "The payroll correction window is **five business days** from the pay date. (Employee Payroll Policy)",
+      "mode": "live_llm",
+      "prompt_tokens": 289,
+      "completion_tokens": 73,
+      "estimated_cost_usd": 7.5e-05
+    },
+    {
+      "id": "case-10",
+      "question": "What is the webinar retention target?",
+      "reference": "The webinar retention target is 48% attendance through the final ten minutes.",
+      "answer": "The webinar retention target is **48% attendance through the final ten minutes**.",
+      "mode": "live_llm",
+      "prompt_tokens": 300,
+      "completion_tokens": 57,
+      "estimated_cost_usd": 7.2e-05
+    },
+    {
+      "id": "case-31",
+      "question": "What is the employee learning allowance?",
+      "reference": "The employee learning allowance is USD 600 per year.",
+      "answer": "The employee learning allowance is **USD\u202f600 per year**\u3010Employee Handbook, page\u202f2\u3011.\n\nSources: Employee Handbook (page 2)",
+      "mode": "live_llm",
+      "prompt_tokens": 275,
+      "completion_tokens": 73,
+      "estimated_cost_usd": 7.3e-05
+    }
+  ],
+  "rows": [
+    {
+      "id": "case-01",
+      "faithfulness": 1.0,
+      "llm_context_precision_without_reference": 0.9999999999,
+      "context_recall": 1.0,
+      "answer_correctness": 0.9353821964563718
+    },
+    {
+      "id": "case-02",
+      "faithfulness": 1.0,
+      "llm_context_precision_without_reference": 0.9999999999,
+      "context_recall": 1.0,
+      "answer_correctness": 0.6983190465767897
+    },
+    {
+      "id": "case-10",
+      "faithfulness": 1.0,
+      "llm_context_precision_without_reference": 0.9999999999,
+      "context_recall": 1.0,
+      "answer_correctness": 0.9948025002822549
+    },
+    {
+      "id": "case-31",
+      "faithfulness": 1.0,
+      "llm_context_precision_without_reference": 0.9999999999,
+      "context_recall": 1.0,
+      "answer_correctness": 0.9837166630394583
+    }
+  ],
+  "failures": [
+    {
+      "id": "case-02",
+      "metric": "answer_correctness",
+      "score": 0.6983190465767897,
+      "threshold": 0.7
+    }
+  ]
+}

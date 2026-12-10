@@ -3,12 +3,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import chromadb
-from chromadb.utils.embedding_functions import SentenceTransformerEmbeddingFunction
 
 from app.audit import append_audit_event, make_audit_event
 from app.config import Settings, get_settings
 from app.guardrails import check_question_scope, normalize_domain_term, redact_pii
-from app.ingest import SUPPORTED_SUFFIXES, parse_metadata, read_document_text
+from app.ingest import SUPPORTED_SUFFIXES, parse_metadata, read_document_text, get_collection
 from app.llm import LlmAnswer, generate_answer
 from app.rbac import (
     UserProfile,
@@ -27,6 +26,7 @@ class RetrievedSource:
     classification: str
     title: str = ""
     distance: float | None = None
+    page: int | None = None
 
 
 @dataclass(frozen=True)
@@ -113,16 +113,14 @@ def _terms(text: str) -> set[str]:
 
 def _relevance_score(question: str, source: RetrievedSource) -> int:
     question_terms = _terms(question)
-    source_terms = _terms(f"{source.source} {source.department} {source.text}")
+    source_terms = _terms(f"{source.title} {source.text}")
     return len(question_terms & source_terms)
 
 
 def _split_context_sentences(text: str) -> list[str]:
     cleaned = re.sub(r"(?m)^\s*#{1,6}\s+.+$", "", text)
     return [
-        sentence.strip()
-        for sentence in re.split(r"(?<=[.!?])\s+|\n+", cleaned)
-        if sentence.strip()
+        sentence.strip() for sentence in re.split(r"(?<=[.!?])\s+|\n+", cleaned) if sentence.strip()
     ]
 
 
@@ -151,6 +149,7 @@ def build_llm_context(question: str, sources: list[RetrievedSource]) -> str:
                 f"Source: {source.source}",
                 f"Title: {source.title}",
                 f"Department: {source.department}",
+                f"Citation: {source.title}" + (f", page {source.page}" if source.page else ""),
                 _compress_source_text(question, source.text),
             ]
         )
@@ -179,9 +178,10 @@ def filter_relevant_sources(question: str, sources: list[RetrievedSource]) -> li
             sources = non_catalog_sources
 
     scored = [(source, _relevance_score(question, source)) for source in sources]
-    positive = [(source, score) for source, score in scored if score > 0]
+    minimum = 2 if len(_terms(question)) >= 3 else 1
+    positive = [(source, score) for source, score in scored if score >= minimum]
     if not positive:
-        return sources[:1]
+        return []
 
     best_score = max(score for _, score in positive)
     return [source for source, score in positive if score >= best_score]
@@ -218,13 +218,7 @@ class RagService:
         if self._collection is not None:
             return self._collection
 
-        embedding_function = SentenceTransformerEmbeddingFunction(model_name="all-MiniLM-L6-v2")
-        client = chromadb.PersistentClient(path=str(self.settings.chroma_dir))
-        self._collection = client.get_or_create_collection(
-            name=self.settings.collection_name,
-            embedding_function=embedding_function,
-            metadata={"hnsw:space": "cosine"},
-        )
+        self._collection = get_collection(self.settings)
         return self._collection
 
     @property
@@ -233,9 +227,9 @@ class RagService:
             return self._metadata_collection
 
         client = chromadb.PersistentClient(path=str(self.settings.chroma_dir))
-        self._metadata_collection = client.get_or_create_collection(
+        self._metadata_collection = client.get_collection(
             name=self.settings.collection_name,
-            metadata={"hnsw:space": "cosine"},
+            embedding_function=None,
         )
         return self._metadata_collection
 
@@ -252,6 +246,8 @@ class RagService:
             for department in requested_departments(question)
             if not can_access_department(user, department)
         }
+        if denied_departments and not (requested_departments(question) - denied_departments):
+            return RetrievalResult([], len(denied_departments))
         query_args = {
             "query_texts": [question],
             "n_results": k,
@@ -281,6 +277,7 @@ class RagService:
                     classification=str(metadata.get("classification", "internal")),
                     title=str(metadata.get("title", "")),
                     distance=float(distance) if distance is not None else None,
+                    page=int(metadata["page"]) if metadata.get("page") else None,
                 )
             )
         return RetrievalResult(
@@ -321,7 +318,9 @@ class RagService:
             results.get("metadatas", []),
             strict=False,
         ):
-            source = self._source_from_metadata(user, document, metadata, allowed_requested, requested)
+            source = self._source_from_metadata(
+                user, document, metadata, allowed_requested, requested
+            )
             if not source:
                 continue
             sources_by_path.setdefault(source.source, source)
@@ -382,6 +381,8 @@ class RagService:
         )
 
     def ask(self, question: str, user: UserProfile) -> RagResponse:
+        if not user.active:
+            return RagResponse("Please sign in again.", [], "inactive_user", None)
         scope = check_question_scope(question)
         if scope.intent == "smalltalk":
             append_audit_event(
@@ -463,6 +464,12 @@ class RagService:
             )
         context = build_llm_context(question, sources)
         llm_answer = generate_answer(question, context, user, self.settings)
+        citations = sorted(
+            {f"{source.title} (page {source.page})" for source in sources if source.page}
+        )
+        answer = llm_answer.answer
+        if citations:
+            answer += "\n\nSources: " + "; ".join(citations)
         append_audit_event(
             self.settings.audit_log_path,
             make_audit_event(
@@ -475,7 +482,7 @@ class RagService:
             ),
         )
         return RagResponse(
-            answer=llm_answer.answer,
+            answer=answer,
             sources=sources,
             blocked_reason=None,
             usage=llm_answer,

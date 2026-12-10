@@ -1,21 +1,30 @@
 from pathlib import Path
-import re
+from html import escape
+from dataclasses import asdict
 
 import streamlit as st
 
 from app.audit import FeedbackEvent, append_feedback_event
-from app.admin import deactivate_user, parse_departments, save_uploaded_document, upsert_user
+from app.admin import (
+    deactivate_user,
+    parse_departments,
+    upsert_user,
+    reset_password,
+    upload_and_index,
+)
 from app.auth import authenticate, get_user_by_email, list_demo_credentials
 from app.config import get_settings
-from app.dashboard import read_csv_rows, total_cost
+from app.dashboard import read_csv_rows, daily_summary, today_estimated_cost, export_log_csv
 from app.health import collect_health_checks
 from app.ingest import ingest
 from app.rag import RagService, RetrievedSource, is_document_listing_request
 from app.rbac import Classification, UserProfile, load_user_records
+from app.presentation import clean_answer, filter_documents
 
 
 def _login_view() -> UserProfile | None:
-    st.title("Northstar Analytics Internal RAG Chatbot")
+    st.title("Secure RAG Assistant")
+    st.caption("Northstar Analytics")
 
     with st.form("login_form"):
         email = st.text_input("Email")
@@ -26,13 +35,16 @@ def _login_view() -> UserProfile | None:
         user = authenticate(email, password)
         if user:
             st.session_state.user_email = user.email
+            st.session_state.auth_version = user.auth_version
             st.session_state.messages = []
+            st.session_state.pop("workspace_view", None)
             st.rerun()
         st.error("Invalid email or password.")
 
-    with st.expander("Demo logins"):
-        for credential in list_demo_credentials():
-            st.code(f"{credential.email} / {credential.password_hint}", language=None)
+    if get_settings().demo_mode:
+        with st.expander("Synthetic demo accounts"):
+            for credential in list_demo_credentials():
+                st.code(f"{credential.email} / {credential.demo_password}", language=None)
 
     return None
 
@@ -41,24 +53,14 @@ def _apply_chat_layout() -> None:
     st.markdown(
         """
         <style>
-        section.main > div {
-            padding-bottom: 6rem;
-        }
-        div[data-testid="stChatInput"] {
-            position: fixed;
-            bottom: 0;
-            left: 21rem;
-            right: 1rem;
-            z-index: 999;
-            background: var(--background-color);
-            padding-top: 0.5rem;
-            padding-bottom: 0.75rem;
-        }
-        @media (max-width: 900px) {
-            div[data-testid="stChatInput"] {
-                left: 1rem;
-            }
-        }
+        .stMainBlockContainer {padding-top: 1.5rem;}
+        h1 {font-size: 1.8rem !important; line-height: 1.3; letter-spacing: 0 !important;}
+        h2 {font-size: 1.25rem !important; letter-spacing: 0 !important;}
+        h3 {font-size: 1.1rem !important; letter-spacing: 0 !important;}
+        [data-testid="stChatMessage"] {min-width: 0;}
+        [data-testid="stChatMessageContent"] {min-width: 0; overflow-wrap: anywhere;}
+        [data-testid="stChatMessageContent"] p {font-size: 1rem;}
+        [data-testid="stDownloadButton"] button {white-space: normal;}
         </style>
         """,
         unsafe_allow_html=True,
@@ -70,32 +72,47 @@ def _current_user() -> UserProfile | None:
     if not email:
         return None
 
-    return get_user_by_email(email)
+    user = get_user_by_email(email)
+    if not user or user.auth_version != st.session_state.get("auth_version", 0):
+        st.session_state.pop("user_email", None)
+        st.session_state.messages = []
+        return None
+    return user
 
 
 def _normalize_chat_answer(answer: str) -> str:
-    normalized = re.sub(r"(?m)^\s{0,3}#{1,6}\s+", "", answer.strip())
-    normalized = re.sub(r"\n{3,}", "\n\n", normalized)
-    return normalized
+    return clean_answer(answer)
+
+
+def _clear_chat() -> None:
+    st.session_state.messages = []
+    st.session_state["workspace_view"] = "Chat"
+    for key in list(st.session_state):
+        if key.startswith("feedback_") or key == "chat_prompt":
+            st.session_state.pop(key, None)
 
 
 def _render_profile_card(user: UserProfile) -> None:
     initials = "".join(part[0] for part in (user.display_name or user.email).split()[:2]).upper()
+    badges = " ".join(
+        f'<span style="display:inline-block;padding:2px 6px;border:1px solid #999;border-radius:4px;margin:2px;">{escape(d.title())}</span>'
+        for d in user.departments
+    )
     st.markdown(
         f"""
         <div style="border:1px solid rgba(128,128,128,.25);border-radius:8px;padding:14px;margin-bottom:12px;">
           <div style="display:flex;gap:10px;align-items:center;">
-            <div style="width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#1f6feb;color:white;font-weight:700;">
-              {initials}
+            <div style="width:42px;height:42px;flex-shrink:0;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#1f6feb;color:white;font-weight:700;">
+              {escape(initials)}
             </div>
-            <div>
-              <div style="font-weight:700;">{user.display_name or user.email}</div>
-              <div style="font-size:13px;opacity:.75;">{user.title or user.role.title()}</div>
+            <div style="min-width:0;overflow-wrap:anywhere;">
+              <div style="font-weight:700;overflow-wrap:anywhere;">{escape(user.display_name or user.email)}</div>
+              <div style="font-size:13px;opacity:.75;">{escape(user.title or user.role.title())}</div>
             </div>
           </div>
-          <div style="font-size:13px;margin-top:12px;opacity:.85;">{user.email}</div>
-          <div style="font-size:13px;margin-top:6px;">Role: <b>{user.role}</b></div>
-          <div style="font-size:13px;">Departments: <b>{", ".join(user.departments)}</b></div>
+          <div style="font-size:13px;margin-top:12px;opacity:.85;overflow-wrap:anywhere;">{escape(user.email)}</div>
+          <div style="font-size:13px;margin-top:6px;"><b>{escape(user.role.title())}</b></div>
+          <div style="font-size:13px;">{badges}</div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -103,16 +120,34 @@ def _render_profile_card(user: UserProfile) -> None:
 
 
 def _render_dashboard(settings, service: RagService) -> None:
-    usage_rows = read_csv_rows(settings.usage_log_path, limit=200)
-    audit_rows = read_csv_rows(settings.audit_log_path, limit=200)
-    feedback_rows = read_csv_rows(settings.feedback_log_path, limit=200)
+    user = _current_user()
+    if not user or not user.can_view_monitoring:
+        return
+    usage_rows = read_csv_rows(settings.usage_log_path, limit=None)
+    audit_rows = read_csv_rows(settings.audit_log_path, limit=None)
+    feedback_rows = read_csv_rows(settings.feedback_log_path, limit=None)
 
     usage_col, audit_col, feedback_col = st.columns(3)
-    usage_col.metric("Estimated Cost", f"${total_cost(usage_rows):.6f}")
+    daily_cost = today_estimated_cost(usage_rows)
+    usage_col.metric("Today's Estimated Cost", f"${daily_cost:.6f}")
     audit_col.metric("Audit Events", len(audit_rows))
     feedback_col.metric("Feedback Items", len(feedback_rows))
 
-    if total_cost(usage_rows) >= settings.cost_alert_daily_usd:
+    st.caption(
+        "Estimates use published token prices; they are not billed charges. Local answers use no API tokens. Dates: America/New_York."
+    )
+    trend = daily_summary(usage_rows, audit_rows, feedback_rows)
+    if not trend.empty:
+        for label, columns in [
+            ("Daily Requests", ["requests"]),
+            ("Daily API Tokens", ["tokens"]),
+            ("Daily Estimated Cost", ["estimated_cost_usd"]),
+            ("Daily Active Users", ["active_users"]),
+            ("Daily Feedback", ["helpful", "needs_work"]),
+        ]:
+            st.subheader(label)
+            st.line_chart(trend[columns])
+    if daily_cost >= settings.cost_alert_daily_usd:
         st.warning(f"Estimated cost is above alert threshold: ${settings.cost_alert_daily_usd:.2f}")
 
     st.subheader("Health")
@@ -137,9 +172,26 @@ def _render_dashboard(settings, service: RagService) -> None:
         st.dataframe(feedback_rows, use_container_width=True)
     else:
         st.info("No feedback submitted yet.")
+    if user.can_manage_users:
+        st.subheader("Export Logs")
+        for name, path in [
+            ("Audit", settings.audit_log_path),
+            ("Usage", settings.usage_log_path),
+            ("Feedback", settings.feedback_log_path),
+        ]:
+            st.download_button(
+                f"Download {name} CSV",
+                export_log_csv(path, user),
+                file_name=f"{name.lower()}.csv",
+                mime="text/csv",
+                key=f"export_{name}",
+            )
 
 
 def _render_admin(settings) -> None:
+    actor = _current_user()
+    if not actor or not actor.can_manage_users:
+        return
     st.subheader("User Management")
     records = load_user_records(settings.user_store_path)
     st.dataframe(
@@ -178,19 +230,45 @@ def _render_admin(settings) -> None:
                     departments=parse_departments(departments),
                     active=active,
                     password=password or None,
+                    actor=actor,
                 )
                 st.success("User saved. They can sign in after refresh.")
-            except ValueError as exc:
+            except (ValueError, PermissionError) as exc:
                 st.error(str(exc))
 
     with st.expander("Deactivate user"):
         email_to_disable = st.selectbox("User", sorted(records.keys()), key="disable_user_email")
         if st.button("Deactivate selected user"):
-            deactivate_user(settings.user_store_path, email_to_disable)
-            st.success("User deactivated.")
+            try:
+                deactivate_user(settings.user_store_path, email_to_disable, actor=actor)
+                st.success("User deactivated.")
+            except ValueError as exc:
+                st.error(str(exc))
+
+    with st.expander("Reset user password"):
+        with st.form("reset_password"):
+            reset_email = st.selectbox("Account", sorted(records), key="reset_email")
+            admin_password = st.text_input("Your current administrator password", type="password")
+            new_password = st.text_input(
+                "Replacement password (12-128 characters)", type="password"
+            )
+            confirm_password = st.text_input("Confirm replacement password", type="password")
+            reset_submitted = st.form_submit_button("Reset password")
+        if reset_submitted:
+            try:
+                if not authenticate(actor.email, admin_password):
+                    raise ValueError("Administrator verification failed.")
+                if new_password != confirm_password:
+                    raise ValueError("Replacement passwords do not match.")
+                reset_password(settings.user_store_path, reset_email, new_password, actor=actor)
+                st.success("Password reset. Existing sessions expire on their next interaction.")
+            except (ValueError, PermissionError) as exc:
+                st.error(str(exc))
 
     st.subheader("Document Upload")
-    uploaded_file = st.file_uploader("Upload .txt, .md, or .pdf", type=["txt", "md", "pdf"])
+    uploaded_file = st.file_uploader(
+        "Upload .txt, .md, or .pdf", type=["txt", "md", "pdf"], max_upload_size=10
+    )
     doc_department = st.selectbox(
         "Department",
         ["company", "finance", "hr", "marketing", "engineering", "legal", "executive"],
@@ -202,16 +280,16 @@ def _render_admin(settings) -> None:
     )
     if st.button("Save and index document", disabled=uploaded_file is None):
         try:
-            path = save_uploaded_document(
-                settings.upload_dir,
+            path, count = upload_and_index(
+                settings,
                 uploaded_file,
                 department=doc_department,
                 classification=doc_classification,
+                actor=actor,
             )
-            count = ingest(settings.upload_dir, reset=False)
-            st.success(f"Saved {path.name} and indexed {count} uploaded chunks.")
+            st.success(f"Saved {path.name}; indexed {count} chunks from this document.")
             st.info("Ask for the document by title, topic, department, or file name.")
-        except Exception as exc:
+        except (ValueError, RuntimeError, PermissionError) as exc:
             st.error(str(exc))
 
 
@@ -220,142 +298,229 @@ def _source_title(source: RetrievedSource) -> str:
     return source.title or source_path.stem.replace("-", " ").replace("_", " ").title()
 
 
-def _render_source_download(source: RetrievedSource, key_suffix: str, show_preview: bool) -> None:
+def _render_source_download(
+    source: RetrievedSource, key_suffix: str, show_preview: bool, compact=False
+) -> None:
     source_path = Path(source.source)
-    title = _source_title(source)
-    st.markdown(f"**{title}**  \n{source.department} / {source.classification}")
+    user = _current_user()
+    from app.rbac import can_access_document
+    from app.ingest import parse_metadata
 
-    if source.distance is not None:
-        st.caption(f"Retrieval distance: {source.distance:.3f}")
+    if not user or not can_access_document(
+        user, {"department": source.department, "classification": source.classification}
+    ):
+        return
+    title = _source_title(source)
+    details, actions = st.columns([3, 1], vertical_alignment="center") if compact else (st, st)
+    details.markdown(f"**{title}**")
+    details.caption(f"{source.department} / {source.classification}")
+    if source.page:
+        details.caption(f"{title} | Page {source.page}")
+
+    if source.distance is not None and user.can_view_monitoring:
+        details.caption(f"Retrieval distance: {source.distance:.3f}")
 
     if show_preview:
-        st.text(source.text[:700])
+        details.code(source.text[:1000], language=None, wrap_lines=True)
 
-    if source_path.exists():
-        st.download_button(
-            "Open / Download document",
+    allowed_roots = [get_settings().sample_docs_dir.resolve(), get_settings().upload_dir.resolve()]
+    safe_path = any(source_path.resolve().is_relative_to(root) for root in allowed_roots)
+    if (
+        safe_path
+        and source_path.is_file()
+        and can_access_document(user, parse_metadata(source_path))
+    ):
+        actions.download_button(
+            "Download document",
             data=source_path.read_bytes(),
             file_name=source_path.name,
-            key=f"download_{source.source}_{key_suffix}",
+            mime="application/pdf" if source_path.suffix.lower() == ".pdf" else "text/plain",
+            icon=":material/download:",
+            key=f"download_{source.source}_{source.page}_{key_suffix}",
         )
 
 
 def _chat_placeholder(user: UserProfile) -> str:
-    if user.is_executive or user.can_manage_documents:
-        return "Ask anything from your authorized company knowledge base"
-    departments = ", ".join(department.title() for department in user.departments)
-    return f"Ask about your {departments} documents or company policies"
+    return "What would you like to know?"
 
 
 def _render_chat(user: UserProfile, service: RagService, settings) -> None:
-    _apply_chat_layout()
     if "messages" not in st.session_state:
         st.session_state.messages = []
-
-    for message in st.session_state.messages:
+    if not st.session_state.messages:
+        st.caption("No messages yet.")
+    for message_index, message in enumerate(st.session_state.messages):
         with st.chat_message(message["role"]):
-            st.markdown(message["content"])
+            sources = [RetrievedSource(**source) for source in message.get("sources", [])]
+            st.markdown(clean_answer(message["content"], sources))
+            if message["role"] == "assistant":
+                if message.get("mode"):
+                    label = (
+                        "Live LLM answer"
+                        if message["mode"] == "live_llm"
+                        else "Local extractive answer"
+                    )
+                    if message.get("error_code"):
+                        label += " | Online model unavailable"
+                    st.caption(label)
+                if user.can_view_monitoring and message.get("usage"):
+                    usage = message["usage"]
+                    st.caption(
+                        f"Tokens: {usage['prompt_tokens'] + usage['completion_tokens']} | Estimated cost: ${usage['cost_usd']:.6f}"
+                    )
+                if sources:
+                    source_label = "Source documents"
+                    if len(sources) == 1:
+                        source_label = f"Source: {_source_title(sources[0])}"
+                        if sources[0].page:
+                            source_label += f" | Page {sources[0].page}"
+                    with st.expander(source_label, expanded=message.get("listing", False)):
+                        for source_index, source in enumerate(sources):
+                            _render_source_download(
+                                source,
+                                f"history_{message_index}_{source_index}",
+                                not message.get("listing", False),
+                            )
+                if message.get("question"):
+                    rating = st.feedback(
+                        "thumbs",
+                        key=f"feedback_{message_index}",
+                        disabled=message.get("rated", False),
+                    )
+                    if rating is not None and not message.get("rated", False):
+                        append_feedback_event(
+                            settings.feedback_log_path,
+                            FeedbackEvent(
+                                user.email,
+                                message["question"],
+                                message["content"],
+                                "helpful" if rating == 1 else "needs_work",
+                            ),
+                        )
+                        message["rated"] = True
+                        st.toast("Feedback saved.")
+                        st.rerun()
 
-    question = st.chat_input(_chat_placeholder(user))
-    if not question:
-        st.info("Ask an internal company question. Your login controls which sources are available.")
-        return
 
+def _submit_question(question, user, service, settings):
     st.session_state.messages.append({"role": "user", "content": question})
     with st.chat_message("user"):
         st.markdown(question)
+    with st.spinner("Searching company knowledge..."):
+        response = service.ask(question, user)
+    st.session_state.messages.append(
+        {
+            "role": "assistant",
+            "content": response.answer,
+            "question": question,
+            "sources": [asdict(source) for source in response.sources],
+            "mode": response.usage.mode if response.usage else None,
+            "error_code": response.usage.error_code if response.usage else None,
+            "usage": asdict(response.usage) if response.usage else None,
+            "listing": is_document_listing_request(question),
+        }
+    )
+    st.rerun()
 
-    with st.chat_message("assistant"):
-        with st.spinner("Retrieving authorized context..."):
-            response = service.ask(question, user)
-        answer = _normalize_chat_answer(response.answer)
-        st.markdown(answer)
 
-        if response.blocked_reason:
-            st.warning(response.blocked_reason)
-
-        if response.denied_source_count and user.can_view_monitoring:
-            st.caption("Some unavailable context was excluded from this response.")
-
-        if response.usage and user.can_view_monitoring:
-            st.caption(
-                f"Tokens: {response.usage.prompt_tokens + response.usage.completion_tokens} | "
-                f"Estimated cost: ${response.usage.cost_usd:.6f}"
-            )
-
-        feedback_key_base = str(len(st.session_state.messages))
-        if response.sources:
-            if is_document_listing_request(question):
-                st.subheader("Documents")
-                for index, source in enumerate(response.sources):
-                    with st.container(border=True):
-                        _render_source_download(
-                            source,
-                            key_suffix=f"{feedback_key_base}_{index}",
-                            show_preview=False,
-                        )
-            else:
-                with st.expander("Authorized source previews"):
-                    for index, source in enumerate(response.sources):
-                        _render_source_download(
-                            source,
-                            key_suffix=f"{feedback_key_base}_{index}",
-                            show_preview=True,
-                        )
-
-        feedback_col_1, feedback_col_2 = st.columns(2)
-        if feedback_col_1.button("Helpful", key=f"helpful_{feedback_key_base}"):
-            append_feedback_event(
-                settings.feedback_log_path,
-                FeedbackEvent(user.email, question, answer, "helpful"),
-            )
-            st.toast("Feedback saved.")
-        if feedback_col_2.button("Needs work", key=f"needs_work_{feedback_key_base}"):
-            append_feedback_event(
-                settings.feedback_log_path,
-                FeedbackEvent(user.email, question, answer, "needs_work"),
-            )
-            st.toast("Feedback saved.")
-
-    st.session_state.messages.append({"role": "assistant", "content": answer})
+def _render_documents(user, service):
+    documents = service.list_documents("", user).sources
+    query = st.text_input(
+        "Search documents", key="document_query", placeholder="Title or file name"
+    )
+    with st.container(horizontal=True):
+        department = st.selectbox(
+            "Department",
+            ["All departments"] + sorted({s.department for s in documents}),
+            key="document_department",
+        )
+        file_type = st.selectbox(
+            "File type",
+            ["All types"] + sorted({Path(s.source).suffix.lower() for s in documents}),
+            key="document_type",
+        )
+    matches = filter_documents(documents, query, department, file_type)
+    st.caption(f"{len(matches)} document{'s' if len(matches) != 1 else ''}")
+    if not matches:
+        st.info("No matching documents.")
+    for index, source in enumerate(matches):
+        _render_source_download(source, f"library_{index}", False, compact=True)
+        st.divider()
 
 
 def run() -> None:
-    st.set_page_config(page_title="Northstar Analytics Internal RAG", page_icon="N", layout="wide")
+    st.set_page_config(page_title="Secure RAG Assistant", page_icon="N", layout="wide")
+    _apply_chat_layout()
     settings = get_settings()
+    from app.bootstrap import initialize_users
+
+    if not settings.user_store_path.exists():
+        initialize_users(settings)
 
     user = _current_user()
     if not user:
         _login_view()
         return
 
-    st.title("Northstar Analytics Internal RAG Chatbot")
+    st.title("Secure RAG Assistant")
+    st.caption("Northstar Analytics")
 
     with st.sidebar:
         _render_profile_card(user)
-        if st.button("Sign out", use_container_width=True):
+        st.button(
+            "New chat",
+            key="new_chat",
+            icon=":material/add:",
+            on_click=_clear_chat,
+            use_container_width=True,
+        )
+        if st.button("Sign out", icon=":material/logout:", use_container_width=True):
+            _clear_chat()
             st.session_state.pop("user_email", None)
-            st.session_state.messages = []
+            st.session_state.pop("workspace_view", None)
+            for key in list(st.session_state):
+                if key.startswith("document_"):
+                    st.session_state.pop(key, None)
             st.rerun()
         if user.can_view_monitoring:
             st.divider()
             st.caption(f"Model: {settings.groq_model}")
 
     service = RagService(settings)
+    if not service.collection_count():
+        try:
+            with st.spinner("Preparing the synthetic document index..."):
+                ingest(settings.sample_docs_dir)
+                if settings.upload_dir.exists():
+                    ingest(settings.upload_dir)
+        except Exception:
+            st.error(
+                "The document index is not ready. Run python -m app.bootstrap --index and check local logs."
+            )
+            return
 
+    labels = ["Chat", "Documents"]
+    if user.can_view_monitoring:
+        labels.append("Monitoring")
     if user.can_manage_users or user.can_manage_documents:
-        chat_tab, monitor_tab, admin_tab = st.tabs(["Chat", "Monitoring", "Admin"])
-        with chat_tab:
-            _render_chat(user, service, settings)
-        with monitor_tab:
-            _render_dashboard(settings, service)
-        with admin_tab:
-            _render_admin(settings)
-    elif user.can_view_monitoring:
-        chat_tab, monitor_tab = st.tabs(["Chat", "Monitoring"])
-        with chat_tab:
-            _render_chat(user, service, settings)
-        with monitor_tab:
-            _render_dashboard(settings, service)
-    else:
-        _render_chat(user, service, settings)
+        labels.append("Admin")
+    if st.session_state.get("workspace_view") not in labels:
+        st.session_state["workspace_view"] = "Chat"
+    tabs = st.tabs(labels, key="workspace_view", on_change="rerun")
+    for label, tab in zip(labels, tabs, strict=True):
+        if not tab.open:
+            continue
+        with tab:
+            if label == "Chat":
+                _render_chat(user, service, settings)
+            elif label == "Documents":
+                _render_documents(user, service)
+            elif label == "Monitoring":
+                _render_dashboard(settings, service)
+            elif label == "Admin":
+                _render_admin(settings)
+    # Root placement lets Streamlit pin the composer and track sidebar resizing.
+    if tabs[0].open:
+        question = st.chat_input(_chat_placeholder(user), key="chat_prompt")
+        if question:
+            _submit_question(question, user, service, settings)

@@ -1,0 +1,74 @@
+{
+  "type": "single_case_diagnostic_not_acceptance",
+  "generated_at": "2026-12-10T04:04:35.564464+00:00",
+  "status": "completed",
+  "case_id": "case-02",
+  "source_report_sha256": "f902b29100590b54d493c2149b36e229ca0c7715b658bac4c3f04eee4cb70117",
+  "official_score": 0.6983190465767897,
+  "threshold": 0.7,
+  "note": "One diagnostic per variant; no answer regeneration, threshold change, or replacement of the official failed result. Judge variability can affect comparisons.",
+  "variants": [
+    {
+      "name": "raw_delivered_answer",
+      "answer": "The payroll correction window is **five business days** from the pay date. (Employee Payroll Policy)",
+      "score": 0.9483190465767897,
+      "factuality_f1": 1.0,
+      "similarity_component": 0.7932761863071587,
+      "statements": [
+        {
+          "text": "The payroll correction window is **five business days** from the pay date. (Employee Payroll Policy)",
+          "statements": [
+            "The payroll correction window lasts five business days from the pay date."
+          ]
+        },
+        {
+          "text": "Payroll correction requests must be submitted within five business days of the pay date.",
+          "statements": [
+            "Payroll correction requests must be submitted within five business days of the pay date."
+          ]
+        }
+      ],
+      "classification": {
+        "TP": [
+          {
+            "statement": "The payroll correction window lasts five business days from the pay date.",
+            "reason": "This statement is directly supported by the ground truth which states that payroll correction requests must be submitted within five business days of the pay date."
+          }
+        ],
+        "FP": [],
+        "FN": []
+      }
+    },
+    {
+      "name": "display_only_citations_removed",
+      "answer": "The payroll correction window is **five business days** from the pay date.",
+      "score": 0.9511226676499711,
+      "factuality_f1": 1.0,
+      "similarity_component": 0.8044906705998844,
+      "statements": [
+        {
+          "text": "The payroll correction window is **five business days** from the pay date.",
+          "statements": [
+            "The payroll correction window lasts five business days from the pay date."
+          ]
+        },
+        {
+          "text": "Payroll correction requests must be submitted within five business days of the pay date.",
+          "statements": [
+            "Payroll correction requests must be submitted within five business days of the pay date."
+          ]
+        }
+      ],
+      "classification": {
+        "TP": [
+          {
+            "statement": "The payroll correction window lasts five business days from the pay date.",
+            "reason": "This statement is directly supported by the ground truth which states that payroll correction requests must be submitted within five business days of the pay date."
+          }
+        ],
+        "FP": [],
+        "FN": []
+      }
+    }
+  ]
+}

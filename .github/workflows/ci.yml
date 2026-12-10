@@ -1,6 +1,7 @@
 name: rag-rbac-ci
 
 on:
+  workflow_dispatch:
   pull_request:
   push:
     branches:
@@ -9,23 +10,36 @@ on:
 jobs:
   test-and-evaluate:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      ANSWER_MODE: extractive
+      GROQ_API_KEY: ""
+      DEMO_MODE: "true"
+      USER_STORE_PATH: .runtime/users.json
+      TOKENIZERS_PARALLELISM: "false"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7.1.0
         with:
-          python-version: "3.11"
+          python-version: "3.13"
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install torch==2.11.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements-dev.txt -c requirements.lock
 
       - name: Run unit tests
         run: pytest tests
 
       - name: Build vector index
-        run: python -m app.ingest --source data/sample_docs --reset
+        run: python -m app.bootstrap --index
 
       - name: Run RAG regression evals
-        run: RAGAS_JUDGE_MODE=heuristic python evals/run_ragas.py
+        run: python evals/run_regression.py
+
+      - name: Run original behavior suite offline
+        run: python evals/run_chatbot_checks.py
