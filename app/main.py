@@ -266,7 +266,9 @@ def _render_admin(settings) -> None:
                 st.error(str(exc))
 
     st.subheader("Document Upload")
-    uploaded_file = st.file_uploader("Upload .txt, .md, or .pdf", type=["txt", "md", "pdf"])
+    uploaded_file = st.file_uploader(
+        "Upload .txt, .md, or .pdf", type=["txt", "md", "pdf"], max_upload_size=10
+    )
     doc_department = st.selectbox(
         "Department",
         ["company", "finance", "hr", "marketing", "engineering", "legal", "executive"],

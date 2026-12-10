@@ -4,6 +4,12 @@ Meeting: December 10, 2026, 3 PM America/New_York. Allow about 6-8 minutes.
 
 ## Start before the meeting
 
+For the updated UI, open the isolated local preview at
+`http://localhost:8505`. It uses the current code and separate synthetic
+runtime data. Check it before the meeting; this host process does not restart
+automatically after a reboot. Do not run reset/index commands against its
+runtime store immediately before presenting.
+
 The free local Docker engine must be running. The existing demonstration
 containers are bound to loopback only:
 
@@ -15,7 +21,7 @@ docker start secure-rag-fall-test
 Open `http://localhost:8502` for the live Groq demonstration. Its key was injected
 at runtime, not copied into the image. The offline fallback at
 `http://localhost:8503` works without a key in extractive mode. These are local
-Docker demonstrations, not Azure deployments. Both use the same reviewed image
+Docker demonstrations, not Azure deployments. Both retain the earlier reviewed image
 but have separate disposable user stores, uploads and logs. Do not display
 `.env`, Docker environment inspection or the private backup during screen sharing.
 
@@ -32,6 +38,9 @@ but have separate disposable user stores, uploads and logs. Do not display
    Ask `What is the employee learning allowance?`. It should answer USD 600 per
    year with Employee Handbook, page 2. Open the source preview/download and
    confirm the second PDF page. Point out the explicit answer-mode label.
+   In the updated UI, show the pinned composer, compact feedback and New Chat.
+   Open Documents and search for `campaign`: Maya sees only authorized files.
+   Employees have no Monitoring or Admin view.
 
 3. **Show the access boundary.** Still as Maya, ask
    `Who approves finance emergency vendor payments?`. The assistant abstains
@@ -52,18 +61,22 @@ but have separate disposable user stores, uploads and logs. Do not display
    Show that role/departments/name did not change. Do not reset the demo admin
    just before the meeting. New passwords must be 12-128 characters.
 
-6. **Show monitoring and feedback.** Mark an answer Helpful, reopen Monitoring,
+6. **Show monitoring and feedback.** Mark an answer with the thumbs-up control,
+   reopen Monitoring,
    show daily requests/tokens/active users/feedback and an admin CSV export.
    Explain that token prices produce estimates, not charges. Extractive answers
    consume zero API tokens. Historical records of unknown generation mode are
    labeled legacy rather than presented as verified live requests.
 
 7. **Close with evidence and limitations.** Show the deterministic JSON report,
-   69-test output and healthy container. Show the separate completed Ragas
+   82-test output and healthy container. Show the separate completed Ragas
    report: average correctness 0.903055, but payroll scores 0.698319 against a
    0.700 per-case threshold, so the overall gate remains failed. Its answer
-   matches the policy on manual review; explain why judge calibration matters
-   and why a high mean is not enough. Do not describe the judge as fully green.
+   matches the policy on manual review. The exact saved answer scored 0.948319
+   in one bounded diagnostic, with statement classifications retained. This
+   demonstrates judge variability, not a replacement acceptance pass. Explain
+   why calibration matters and why a high mean is not enough. Do not describe
+   the official judge gate as fully green.
    Azure was prepared, not deployed: no Azure account or protected
    student subscription exists. State the $0 out-of-pocket constraint honestly.
 
@@ -74,9 +87,13 @@ source .venv/bin/activate
 pytest tests -q
 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 python evals/run_regression.py
 ANSWER_MODE=extractive python evals/run_chatbot_checks.py
-RAGAS_EVAL_LIMIT=1 python evals/run_ragas.py
 docker inspect --format '{{.State.Health.Status}}' secure-rag-fall-test
 ```
+
+Do not consume fresh API quota during the demonstration. Show the saved reports
+and [acceptance screenshots](ACCEPTANCE_2026_12_09.md). A later optional judge
+rerun is `RAGAS_EVAL_LIMIT=1 python evals/run_ragas.py`; keep its output separate
+from the recorded official results rather than overwriting evidence.
 
 ## Answers to likely questions
 

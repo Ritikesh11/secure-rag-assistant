@@ -10,7 +10,8 @@ The local repository was clean and matched remote `main` at `edd5c6f` (four
 commits). The original working files, local data, environment and personal
 documents were preserved in a private ignored archive under `.local/backups/`.
 The existing virtualenv was retained. Work is on `codex/fall-2026-upgrades`;
-remote `main` was not replaced or force-pushed. The submitted university report
+remote `main` was not replaced or force-pushed. The reviewed Fall branch is now
+published through PR 1; `main` is unchanged. The submitted university report
 was read for scope and was not copied into the public repository or image.
 
 Before modifications, 36 tests passed. The old 12-question heuristic eval passed
@@ -33,7 +34,7 @@ configured Groq key expired. See [baseline evidence](docs/BASELINE_2026_12_09.md
 | Monitoring | Recent 200-row totals used for daily alerts | All-row Eastern-day aggregation; daily requests, tokens, estimated cost, users and feedback |
 | Log export | No dedicated exports | Admin CSV downloads; formula neutralization |
 | Answer source | API failures interrupted chat; fallback indistinguishable | Live/extractive/fallback mode labels and zero local API token usage |
-| Tests | 36 passing | 69 passing in the latest recorded local run |
+| Tests | 36 passing | 82 passing in the latest recorded local run |
 | Behavior dataset | 12 authorized Q&A cases | 52 cases covering answers, access denials, injection, abstention, PDFs, greetings and typos |
 | Real judge | Fragile optional Ragas with heuristic score substitution | Four live cases with 16 genuine metric values; one per-case correctness gate fails |
 | Container | Whole-directory COPY; no ignore/health/init | Allowlisted build, CPU wheels, version constraints, non-root user, baked model, startup initialization and HTTP health |
@@ -55,7 +56,7 @@ configured Groq key expired. See [baseline evidence](docs/BASELINE_2026_12_09.md
   list-price costs, active users and feedback by Eastern calendar day. These
   are not actual billing charges. Legacy mode is explicitly unknown.
 - [x] **7. Expanded evaluations implemented and executed:** 52/52 deterministic
-  cases, 69 local tests and 15/15 original behavior checks pass. The genuine
+  cases, 82 local tests and 15/15 original behavior checks pass. The genuine
   four-question Ragas run completed after local key replacement and an adapter
   fix. **Its quality gate fails:** payroll correctness is 0.698319, below 0.700.
   The result is retained as failed, not rounded into a pass. See details below.
@@ -72,8 +73,8 @@ configured Groq key expired. See [baseline evidence](docs/BASELINE_2026_12_09.md
 | Check | Actual result | Evidence |
 | --- | --- | --- |
 | Original baseline tests | 36 passed | Baseline record |
-| Upgraded local tests | 69 passed | `pytest tests -q`; latest run 5.63 seconds |
-| Clean native Linux container tests | 65 passed | Earlier application suite against the image's pinned dependencies; four newer judge/dataset tests verified locally |
+| Upgraded local tests | 82 passed | `pytest tests -q`; latest run 7.66 seconds |
+| Earlier clean native Linux container unit tests | 65 passed | Historical run before the newer judge/UI tests; current 82-test suite verified locally and by remote CI, not rerun wholesale inside Docker |
 | Expanded deterministic evaluation | 52/52 passed | `evals/results/deterministic.json` |
 | Original behavior checks, extractive mode | 15/15 passed | Local ignored `evals/chatbot_quality_report.md` |
 | Genuine Ragas judge | Completed; quality gate failed on one of four cases | `evals/results/ragas.json`; 16 non-missing metric values |
@@ -83,14 +84,14 @@ configured Groq key expired. See [baseline evidence](docs/BASELINE_2026_12_09.md
 | Azure-compatible AMD64 Docker | Build, startup, HTTP health and citation/RBAC smoke checks passed under emulation | Local Docker engine |
 | Live ARM64 Docker | Live Groq answer with Employee Handbook page 2; denied finance context excluded | `secure-rag-live` on loopback port 8502 |
 | Private files in image | Non-root verified; `.env`, `.git`, `.venv`, personal docs and host logs absent | Container filesystem check |
-| Remote CI for Fall changes | Not run; changes are local | No new remote workflow result claimed |
+| Remote CI for Fall changes | Passed on published UI commit `b812db8` | PR 1 / Actions run 48472338253; latest status on PR Checks |
 | Azure/Community Cloud deployment | Not performed | No account/authorization/resource created |
 
 ### Genuine judge results and the remaining failure
 
 All four answers were generated live by `openai/gpt-oss-20b` on the owner's
 confirmed Free plan, not by local extraction. Ragas 0.4.3 used the same model
-as judge, Instructor JSON mode with Pydantic validation, and local MiniLM
+as judge, Instructor JSON mode with Pydantic validatio n, and local MiniLM
 embeddings for the similarity component of answer correctness.
 
 | Metric | Four-case mean | Per-case threshold | Outcome |
@@ -115,6 +116,13 @@ references were completed against their documents, without changing the original
 not selectively presented as a pass. Reference hashes and raw delivered answers
 are retained in the current JSON. Judge variability is a further limitation.
 
+A bounded diagnostic then reused the identical recorded payroll answer, saving
+statement-level classifications. It scored 0.948319 with one supported statement
+and no false or missing statements. A display-citation-only control scored
+0.951123. This demonstrates judge variability; citation removal alone changed
+the diagnostic by only 0.002804. Neither score replaces the official failed
+0.698319 result. See [the investigation](docs/EVALUATION_FINDINGS.md).
+
 An earlier tool-calling adapter attempt also failed to parse the model's JSON
 and encountered free-tier rate limits. Switching the supported Instructor
 adapter to JSON fixed completion of scoring. Bounded retries and a single
@@ -138,6 +146,40 @@ a bounded readiness wait. The final check passed; that initial failure is not
 presented as an application or cloud success.
 
 ## Security and reliability work
+
+### Acceptance and UI follow-up
+
+The Streamlit UI now uses a native root-level pinned composer, tracked tabs,
+compact feedback, New Chat and an authorized searchable Documents view. Known
+citations are displayed once in a visible source/page header; policy conditions
+and unknown citations are not silently removed. Technical retrieval distances
+remain limited to monitoring-authorized roles. The uploader advertises the same
+10 MB limit enforced by the backend. No React rewrite or storage migration was
+introduced.
+
+Browser checks covered marketing/finance/admin/executive boundaries, live PDF
+answers, byte-identical downloads, successful/duplicate/colliding uploads,
+feedback, log exports and account switching. The owner completed the manual
+reset on a disposable account; its profile was preserved, old password rejected
+and auth version advanced. Phone/desktop screenshots and exact verification
+scope are in [the acceptance record](docs/ACCEPTANCE_2026_12_09.md).
+
+The new UI preview at `http://localhost:8505` has isolated synthetic runtime
+state. Existing Docker demos and their users/uploads/logs were retained. Both
+the pre-edit uncommitted patch and Git history were backed up privately.
+
+The final UI code was also rebuilt as `secure-rag-assistant:acceptance-2026`
+(ARM64) and `secure-rag-assistant:acceptance-2026-amd64`. Both completed the
+offline container smoke suite, including health, non-root execution, absence
+of private host paths, 38-chunk idempotent indexing, PDF page 2, denied access
+and duplicate uploads. Actual results are recorded separately in
+`evals/results/container-acceptance-arm64.json` and
+`evals/results/container-acceptance-amd64.json`. An earlier emulated test was
+interrupted by the test runner; the recorded final run completed with exit 0.
+These images remain local, and the disposable test containers were stopped
+only after their final checks finished. The original working demos were not replaced.
+
+### Existing safeguards
 
 User storage no longer persists password hints. Legacy SHA-256 records are
 accepted only for migration and rehashed after a successful login. File writes

@@ -42,6 +42,7 @@ def test_admin_has_reset_and_exports(monkeypatch):
     assert not app.exception
     assert [tab.label for tab in app.tabs] == ["Chat", "Documents", "Monitoring", "Admin"]
     assert any(e.label == "Reset user password" for e in app.expander)
+    assert app.get("file_uploader")[0].proto.max_upload_size_mb == 10
     app.session_state["workspace_view"] = "Monitoring"
     app.run()
     assert any(s.value == "Export Logs" for s in app.subheader)

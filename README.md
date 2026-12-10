@@ -25,6 +25,8 @@ and the [professor demo guide](docs/PROFESSOR_DEMO.md).
   no overwrite, and rollback of new uploads when indexing fails.
 - Source previews/downloads, PDF page citations, persistent chat feedback,
   role labels and department badges.
+- Native pinned chat input, compact feedback, New Chat, and an authorized
+  Documents view with title/filename search and department/file-type filters.
 - Prompt-injection/scope rules and regex PII redaction. These are limited
   safeguards, not a guarantee against every adversarial prompt.
 - Daily request, token, estimated-cost, active-user and feedback charts in
@@ -83,6 +85,16 @@ December 9, 2026. Account availability still requires a working key.
 Never commit `.env` or supply it to Docker at build time. An expired key cannot
 produce live answers; the UI shows fallback mode instead of silently claiming
 that the LLM answered.
+
+## Screenshots
+
+Only fictional company data and synthetic accounts appear in these captures.
+
+![Chat with a live answer and page citation](docs/images/chat-desktop.jpg)
+
+![Authorized document search](docs/images/documents.jpg)
+
+[Phone layout](docs/images/chat-mobile.jpg) | [Monitoring](docs/images/monitoring.jpg)
 
 ## Synthetic Demo Accounts
 
@@ -165,11 +177,17 @@ these four synthetic examples are not an independent or general accuracy claim.
 The recorded run completed but **fails** one per-case correctness gate (payroll
 0.698319 < 0.700), despite mean correctness 0.903055. See the progress record for
 the initial failure, reference correction and remaining judge limitations.
+The [payroll investigation](docs/EVALUATION_FINDINGS.md) records statement-level
+diagnostics without replacing the official failed score. An identical answer
+scored differently on the bounded diagnostic, demonstrating judge variability.
 
 Synthetic-only JSON results are in `evals/results/`. Current verified results
 and limitations are recorded in [Fall progress](FALL_2026_PROGRESS.md). CI uses
 Python 3.13, pinned constraints and offline generation; it does not spend Groq
-quota. Remote CI for the Fall branch is unverified until it is pushed.
+quota. The Fall branch is published in [PR 1](https://github.com/Ritikesh11/secure-rag-assistant/pull/1);
+remote UI CI has passed. See the [acceptance record](docs/ACCEPTANCE_2026_12_09.md)
+for exact test scope, browser evidence and remaining checks. `main` is retained
+until the pull request is reviewed and merged.
 
 ## Container and Cloud
 

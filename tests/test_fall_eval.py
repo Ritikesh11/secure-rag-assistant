@@ -85,3 +85,24 @@ def test_regression_rejects_leaked_context_even_if_answer_refuses():
         {"kind": "denied"}, response, DEMO_USERS["maya.marketing@northstar.local"]
     )
     assert "unauthorized_context" in failures and "should_abstain" in failures
+
+
+def test_diagnostic_records_rationale_without_changing_metric_formula():
+    from evals.diagnose_payroll import DiagnosticCorrectness
+    from ragas.metrics._answer_correctness import (
+        AnswerCorrectness,
+        ClassificationWithReason,
+        StatementsWithReason,
+    )
+
+    prediction = ClassificationWithReason(
+        TP=[StatementsWithReason(statement="Five days", reason="Matches the reference")],
+        FP=[StatementsWithReason(statement="A citation", reason="Not a policy claim")],
+        FN=[],
+    )
+    metric = DiagnosticCorrectness()
+    assert metric._compute_statement_presence(
+        prediction
+    ) == AnswerCorrectness()._compute_statement_presence(prediction)
+    assert metric.classification == prediction.model_dump()
+    assert metric.weights == [0.75, 0.25]
