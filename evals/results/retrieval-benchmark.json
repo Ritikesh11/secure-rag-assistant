@@ -1,0 +1,1609 @@
+{
+  "type": "synthetic_retrieval_comparison",
+  "generated_at": "2026-12-18T21:18:25.008693+00:00",
+  "case_count": 35,
+  "reference_sha256": "75d2fc7da9f3c7c94b211931d4648207daa6f20cf935761517af4825d09a0cd1",
+  "corpus_sha256": "660f21bed49ed96acad14c8a1f67ce55bf3101dca1dab08eb6bc4eeecf38a31b",
+  "embedding_model": "all-MiniLM-L6-v2",
+  "warmup_ms": {
+    "vector": 19.84491664916277,
+    "keyword": 14.609708916395903,
+    "hybrid": 20.93741577118635
+  },
+  "summary": {
+    "vector": {
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "p50_ms": 5.110832862555981,
+      "p95_ms": 5.873542279005051,
+      "unauthorized_sources": 0
+    },
+    "keyword": {
+      "recall_at_5": 1.0,
+      "mrr_at_5": 0.9857142857142858,
+      "p50_ms": 1.8472080118954182,
+      "p95_ms": 2.1349159069359303,
+      "unauthorized_sources": 0
+    },
+    "hybrid": {
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "p50_ms": 9.629500098526478,
+      "p95_ms": 12.531458865851164,
+      "unauthorized_sources": 0
+    }
+  },
+  "cases": [
+    {
+      "id": "case-01",
+      "mode": "vector",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 5.639874842017889,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Q4 Financial Report",
+        "Finance Document Catalog",
+        "Invoice Processing",
+        "Procurement Thresholds",
+        "Annual Planning Forecast"
+      ]
+    },
+    {
+      "id": "case-02",
+      "mode": "vector",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 5.561333149671555,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Employee Payroll Policy",
+        "Payroll Calendar",
+        "Hr Document Catalog",
+        "Company Document Catalog",
+        "Employee Handbook"
+      ]
+    },
+    {
+      "id": "case-03",
+      "mode": "vector",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 5.409666802734137,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Marketing Campaign Expenses",
+        "Brand And Content Calendar",
+        "Lead Handoff",
+        "Campaign Approval",
+        "Marketing Document Catalog"
+      ]
+    },
+    {
+      "id": "case-04",
+      "mode": "vector",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 5.08800009265542,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Board Priorities",
+        "Platform Reliability Report",
+        "Brand And Content Calendar",
+        "Onboarding Checklist",
+        "Security And AI Usage Policy"
+      ]
+    },
+    {
+      "id": "case-05",
+      "mode": "vector",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 4.945916123688221,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Annual Planning Forecast",
+        "Finance Document Catalog",
+        "Procurement Thresholds",
+        "Q4 Financial Report",
+        "Expense Reimbursement"
+      ]
+    },
+    {
+      "id": "case-06",
+      "mode": "vector",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 5.16725005581975,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Annual Planning Forecast",
+        "Expense Reimbursement",
+        "Procurement Thresholds",
+        "Travel Policy",
+        "Q4 Financial Report"
+      ]
+    },
+    {
+      "id": "case-07",
+      "mode": "vector",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 5.171041004359722,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Benefits And Leave Policy",
+        "Employee Handbook",
+        "Employee Handbook",
+        "Payroll Calendar",
+        "Office Hours"
+      ]
+    },
+    {
+      "id": "case-08",
+      "mode": "vector",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 5.873542279005051,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Benefits And Leave Policy",
+        "Hr Document Catalog",
+        "Travel Policy",
+        "Company Document Catalog",
+        "Employee Handbook"
+      ]
+    },
+    {
+      "id": "case-09",
+      "mode": "vector",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 5.308208987116814,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Brand And Content Calendar",
+        "Marketing Document Catalog",
+        "Company Document Catalog",
+        "Marketing Campaign Expenses",
+        "Employee Handbook"
+      ]
+    },
+    {
+      "id": "case-10",
+      "mode": "vector",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 5.350333638489246,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Brand And Content Calendar",
+        "Employee Handbook",
+        "Marketing Campaign Expenses",
+        "Security And AI Usage Policy",
+        "Remote Work Policy"
+      ]
+    },
+    {
+      "id": "case-11",
+      "mode": "vector",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 5.110832862555981,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Security And AI Usage Policy",
+        "Platform Reliability Report",
+        "Engineering Document Catalog",
+        "Equipment Support",
+        "Hr Document Catalog"
+      ]
+    },
+    {
+      "id": "case-12",
+      "mode": "vector",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 6.429166998714209,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Vendor Contract Rules",
+        "Vendor Payment Guide",
+        "Vendor Review",
+        "Vendor Payment Guide",
+        "Procurement Thresholds"
+      ]
+    },
+    {
+      "id": "case-13",
+      "mode": "vector",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 5.304999649524689,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Office Hours",
+        "Employee Handbook",
+        "Company Document Catalog",
+        "Remote Work Policy",
+        "Security And AI Usage Policy"
+      ]
+    },
+    {
+      "id": "case-14",
+      "mode": "vector",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 5.545166786760092,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Equipment Support",
+        "Remote Work Policy",
+        "Performance Reviews",
+        "Security And AI Usage Policy",
+        "Payroll Calendar"
+      ]
+    },
+    {
+      "id": "case-15",
+      "mode": "vector",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 5.438708234578371,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Travel Policy",
+        "Employee Handbook",
+        "Employee Handbook",
+        "Company Document Catalog",
+        "Remote Work Policy"
+      ]
+    },
+    {
+      "id": "case-16",
+      "mode": "vector",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 5.034208297729492,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Expense Reimbursement",
+        "Procurement Thresholds",
+        "Vendor Payment Guide",
+        "Invoice Processing",
+        "Vendor Payment Guide"
+      ]
+    },
+    {
+      "id": "case-17",
+      "mode": "vector",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 5.145750008523464,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Expense Reimbursement",
+        "Vendor Payment Guide",
+        "Invoice Processing",
+        "Procurement Thresholds",
+        "Vendor Payment Guide"
+      ]
+    },
+    {
+      "id": "case-18",
+      "mode": "vector",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 5.239250138401985,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Invoice Processing",
+        "Vendor Payment Guide",
+        "Vendor Payment Guide",
+        "Procurement Thresholds",
+        "Finance Document Catalog"
+      ]
+    },
+    {
+      "id": "case-19",
+      "mode": "vector",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 4.787582904100418,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Procurement Thresholds",
+        "Invoice Processing",
+        "Vendor Payment Guide",
+        "Finance Document Catalog",
+        "Vendor Payment Guide"
+      ]
+    },
+    {
+      "id": "case-20",
+      "mode": "vector",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 5.646584089845419,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Onboarding Checklist",
+        "Payroll Calendar",
+        "Remote Work Policy",
+        "Office Hours",
+        "Performance Reviews"
+      ]
+    },
+    {
+      "id": "case-21",
+      "mode": "vector",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 4.892959259450436,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Performance Reviews",
+        "Payroll Calendar",
+        "Onboarding Checklist",
+        "Employee Payroll Policy",
+        "Benefits And Leave Policy"
+      ]
+    },
+    {
+      "id": "case-22",
+      "mode": "vector",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 4.712291061878204,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Payroll Calendar",
+        "Employee Payroll Policy",
+        "Performance Reviews",
+        "Employee Handbook",
+        "Onboarding Checklist"
+      ]
+    },
+    {
+      "id": "case-23",
+      "mode": "vector",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 4.987167194485664,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Campaign Approval",
+        "Marketing Campaign Expenses",
+        "Marketing Document Catalog",
+        "Brand And Content Calendar",
+        "Brand Assets"
+      ]
+    },
+    {
+      "id": "case-24",
+      "mode": "vector",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 4.918875172734261,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Lead Handoff",
+        "Brand And Content Calendar",
+        "Campaign Approval",
+        "Marketing Campaign Expenses",
+        "Marketing Document Catalog"
+      ]
+    },
+    {
+      "id": "case-25",
+      "mode": "vector",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 4.949833732098341,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Brand Assets",
+        "Campaign Approval",
+        "Brand And Content Calendar",
+        "Marketing Document Catalog",
+        "Marketing Campaign Expenses"
+      ]
+    },
+    {
+      "id": "case-26",
+      "mode": "vector",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 4.938208032399416,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Release Checklist",
+        "Engineering Document Catalog",
+        "Platform Reliability Report",
+        "Security And AI Usage Policy",
+        "Backup Retention"
+      ]
+    },
+    {
+      "id": "case-27",
+      "mode": "vector",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 5.567374639213085,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Backup Retention",
+        "Engineering Document Catalog",
+        "Platform Reliability Report",
+        "Employee Handbook",
+        "Equipment Support"
+      ]
+    },
+    {
+      "id": "case-28",
+      "mode": "vector",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 4.793541971594095,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Data Retention",
+        "Vendor Review",
+        "Legal Document Catalog",
+        "Vendor Contract Rules",
+        "Employee Handbook"
+      ]
+    },
+    {
+      "id": "case-29",
+      "mode": "vector",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 4.777832888066769,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Vendor Review",
+        "Vendor Contract Rules",
+        "Legal Document Catalog",
+        "Equipment Support",
+        "Data Retention"
+      ]
+    },
+    {
+      "id": "case-30",
+      "mode": "vector",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 4.698750097304583,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Quarterly Review",
+        "Performance Reviews",
+        "Vendor Review",
+        "Release Checklist",
+        "Expense Reimbursement"
+      ]
+    },
+    {
+      "id": "case-31",
+      "mode": "vector",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 4.971291869878769,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Employee Handbook",
+        "Company Document Catalog",
+        "Remote Work Policy",
+        "Travel Policy",
+        "Security And AI Usage Policy"
+      ]
+    },
+    {
+      "id": "case-32",
+      "mode": "vector",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 4.811957944184542,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Employee Handbook",
+        "Office Hours",
+        "Travel Policy",
+        "Onboarding Checklist",
+        "Benefits And Leave Policy"
+      ]
+    },
+    {
+      "id": "case-33",
+      "mode": "vector",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 5.08100027218461,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Vendor Payment Guide",
+        "Vendor Payment Guide",
+        "Invoice Processing",
+        "Procurement Thresholds",
+        "Travel Policy"
+      ]
+    },
+    {
+      "id": "case-34",
+      "mode": "vector",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 5.255000200122595,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Vendor Payment Guide",
+        "Finance Document Catalog",
+        "Vendor Payment Guide",
+        "Procurement Thresholds",
+        "Invoice Processing"
+      ]
+    },
+    {
+      "id": "case-51",
+      "mode": "vector",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 4.804875236004591,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Brand And Content Calendar",
+        "Employee Handbook",
+        "Marketing Campaign Expenses",
+        "Lead Handoff",
+        "Security And AI Usage Policy"
+      ]
+    },
+    {
+      "id": "case-01",
+      "mode": "keyword",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 1.3414169661700726,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Q4 Financial Report",
+        "Finance Document Catalog",
+        "Annual Planning Forecast"
+      ]
+    },
+    {
+      "id": "case-02",
+      "mode": "keyword",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 1.8197093158960342,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Employee Payroll Policy",
+        "Payroll Calendar",
+        "Hr Document Catalog",
+        "Security And AI Usage Policy",
+        "Employee Handbook"
+      ]
+    },
+    {
+      "id": "case-03",
+      "mode": "keyword",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 2.0130001939833164,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Marketing Campaign Expenses",
+        "Brand And Content Calendar",
+        "Marketing Document Catalog",
+        "Campaign Approval",
+        "Brand Assets"
+      ]
+    },
+    {
+      "id": "case-04",
+      "mode": "keyword",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 1.8050000071525574,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Board Priorities",
+        "Platform Reliability Report",
+        "Q4 Financial Report",
+        "Brand Assets",
+        "Data Retention"
+      ]
+    },
+    {
+      "id": "case-05",
+      "mode": "keyword",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 1.8352498300373554,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Annual Planning Forecast",
+        "Q4 Financial Report",
+        "Finance Document Catalog",
+        "Vendor Payment Guide",
+        "Expense Reimbursement"
+      ]
+    },
+    {
+      "id": "case-06",
+      "mode": "keyword",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 1.5578330494463444,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Annual Planning Forecast",
+        "Q4 Financial Report"
+      ]
+    },
+    {
+      "id": "case-07",
+      "mode": "keyword",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 1.9392920657992363,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Benefits And Leave Policy",
+        "Office Hours",
+        "Equipment Support",
+        "Payroll Calendar",
+        "Employee Handbook"
+      ]
+    },
+    {
+      "id": "case-08",
+      "mode": "keyword",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 1.885708887130022,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Benefits And Leave Policy",
+        "Hr Document Catalog",
+        "Company Document Catalog",
+        "Travel Policy",
+        "Remote Work Policy"
+      ]
+    },
+    {
+      "id": "case-09",
+      "mode": "keyword",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 1.8518329598009586,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Brand And Content Calendar",
+        "Marketing Document Catalog",
+        "Brand Assets",
+        "Marketing Campaign Expenses",
+        "Employee Handbook"
+      ]
+    },
+    {
+      "id": "case-10",
+      "mode": "keyword",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 1.9565001130104065,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Brand And Content Calendar",
+        "Marketing Campaign Expenses",
+        "Employee Handbook",
+        "Brand Assets",
+        "Campaign Approval"
+      ]
+    },
+    {
+      "id": "case-11",
+      "mode": "keyword",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 0.5,
+      "latency_ms": 2.093832939863205,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Platform Reliability Report",
+        "Security And AI Usage Policy",
+        "Company Document Catalog",
+        "Onboarding Checklist",
+        "Board Priorities"
+      ]
+    },
+    {
+      "id": "case-12",
+      "mode": "keyword",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 1.9371667876839638,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Vendor Contract Rules",
+        "Vendor Review",
+        "Legal Document Catalog",
+        "Vendor Payment Guide",
+        "Procurement Thresholds"
+      ]
+    },
+    {
+      "id": "case-13",
+      "mode": "keyword",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 1.9399169832468033,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Office Hours",
+        "Company Document Catalog",
+        "Security And AI Usage Policy",
+        "Brand Assets",
+        "Travel Policy"
+      ]
+    },
+    {
+      "id": "case-14",
+      "mode": "keyword",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 1.9015828147530556,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Equipment Support",
+        "Employee Handbook",
+        "Employee Handbook",
+        "Employee Payroll Policy",
+        "Hr Document Catalog"
+      ]
+    },
+    {
+      "id": "case-15",
+      "mode": "keyword",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 1.9667912274599075,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Travel Policy",
+        "Company Document Catalog",
+        "Remote Work Policy",
+        "Marketing Campaign Expenses",
+        "Security And AI Usage Policy"
+      ]
+    },
+    {
+      "id": "case-16",
+      "mode": "keyword",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 1.7523341812193394,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Expense Reimbursement",
+        "Finance Document Catalog",
+        "Annual Planning Forecast",
+        "Employee Handbook",
+        "Invoice Processing"
+      ]
+    },
+    {
+      "id": "case-17",
+      "mode": "keyword",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 1.8472080118954182,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Expense Reimbursement",
+        "Finance Document Catalog",
+        "Invoice Processing",
+        "Annual Planning Forecast",
+        "Q4 Financial Report"
+      ]
+    },
+    {
+      "id": "case-18",
+      "mode": "keyword",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 1.7082090489566326,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Invoice Processing",
+        "Finance Document Catalog",
+        "Vendor Payment Guide",
+        "Vendor Payment Guide",
+        "Procurement Thresholds"
+      ]
+    },
+    {
+      "id": "case-19",
+      "mode": "keyword",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 1.773499883711338,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Procurement Thresholds",
+        "Vendor Payment Guide",
+        "Finance Document Catalog",
+        "Employee Handbook",
+        "Expense Reimbursement"
+      ]
+    },
+    {
+      "id": "case-20",
+      "mode": "keyword",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 1.7355410382151604,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Onboarding Checklist",
+        "Hr Document Catalog",
+        "Employee Handbook",
+        "Employee Payroll Policy",
+        "Employee Handbook"
+      ]
+    },
+    {
+      "id": "case-21",
+      "mode": "keyword",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 1.6527501866221428,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Performance Reviews",
+        "Hr Document Catalog",
+        "Employee Handbook",
+        "Employee Handbook",
+        "Employee Payroll Policy"
+      ]
+    },
+    {
+      "id": "case-22",
+      "mode": "keyword",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 1.8741250969469547,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Payroll Calendar",
+        "Hr Document Catalog",
+        "Employee Payroll Policy",
+        "Performance Reviews",
+        "Security And AI Usage Policy"
+      ]
+    },
+    {
+      "id": "case-23",
+      "mode": "keyword",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 2.31320783495903,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Campaign Approval",
+        "Marketing Campaign Expenses",
+        "Marketing Document Catalog",
+        "Brand And Content Calendar",
+        "Employee Handbook"
+      ]
+    },
+    {
+      "id": "case-24",
+      "mode": "keyword",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 1.909458078444004,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Lead Handoff",
+        "Marketing Document Catalog",
+        "Marketing Campaign Expenses",
+        "Campaign Approval",
+        "Brand Assets"
+      ]
+    },
+    {
+      "id": "case-25",
+      "mode": "keyword",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 1.8352498300373554,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Brand Assets",
+        "Campaign Approval",
+        "Marketing Document Catalog",
+        "Brand And Content Calendar",
+        "Lead Handoff"
+      ]
+    },
+    {
+      "id": "case-26",
+      "mode": "keyword",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 2.012457698583603,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Release Checklist",
+        "Engineering Document Catalog",
+        "Platform Reliability Report",
+        "Backup Retention",
+        "Security And AI Usage Policy"
+      ]
+    },
+    {
+      "id": "case-27",
+      "mode": "keyword",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 1.9464166834950447,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Backup Retention",
+        "Engineering Document Catalog",
+        "Platform Reliability Report",
+        "Release Checklist",
+        "Office Hours"
+      ]
+    },
+    {
+      "id": "case-28",
+      "mode": "keyword",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 1.7357501201331615,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Data Retention",
+        "Legal Document Catalog",
+        "Vendor Contract Rules",
+        "Vendor Review",
+        "Office Hours"
+      ]
+    },
+    {
+      "id": "case-29",
+      "mode": "keyword",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 1.8350840546190739,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Vendor Review",
+        "Legal Document Catalog",
+        "Vendor Contract Rules",
+        "Equipment Support",
+        "Data Retention"
+      ]
+    },
+    {
+      "id": "case-30",
+      "mode": "keyword",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 2.1349159069359303,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Quarterly Review",
+        "Performance Reviews",
+        "Platform Reliability Report",
+        "Board Priorities",
+        "Annual Planning Forecast"
+      ]
+    },
+    {
+      "id": "case-31",
+      "mode": "keyword",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 1.6330829821527004,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Employee Handbook",
+        "Employee Handbook",
+        "Company Document Catalog",
+        "Marketing Campaign Expenses",
+        "Brand And Content Calendar"
+      ]
+    },
+    {
+      "id": "case-32",
+      "mode": "keyword",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 2.00608279556036,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Employee Handbook",
+        "Performance Reviews",
+        "Onboarding Checklist",
+        "Employee Payroll Policy",
+        "Payroll Calendar"
+      ]
+    },
+    {
+      "id": "case-33",
+      "mode": "keyword",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 1.699583139270544,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Vendor Payment Guide",
+        "Vendor Payment Guide",
+        "Finance Document Catalog",
+        "Invoice Processing",
+        "Procurement Thresholds"
+      ]
+    },
+    {
+      "id": "case-34",
+      "mode": "keyword",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 1.8164999783039093,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Vendor Payment Guide",
+        "Vendor Payment Guide",
+        "Finance Document Catalog",
+        "Procurement Thresholds",
+        "Invoice Processing"
+      ]
+    },
+    {
+      "id": "case-51",
+      "mode": "keyword",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 1.7112498171627522,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Brand And Content Calendar",
+        "Marketing Document Catalog",
+        "Marketing Campaign Expenses",
+        "Campaign Approval",
+        "Brand Assets"
+      ]
+    },
+    {
+      "id": "case-01",
+      "mode": "hybrid",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 8.412042167037725,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Q4 Financial Report",
+        "Finance Document Catalog",
+        "Annual Planning Forecast",
+        "Invoice Processing",
+        "Procurement Thresholds"
+      ]
+    },
+    {
+      "id": "case-02",
+      "mode": "hybrid",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 9.414749685674906,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Employee Payroll Policy",
+        "Payroll Calendar",
+        "Hr Document Catalog",
+        "Security And AI Usage Policy",
+        "Employee Handbook"
+      ]
+    },
+    {
+      "id": "case-03",
+      "mode": "hybrid",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 9.429499972611666,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Marketing Campaign Expenses",
+        "Brand And Content Calendar",
+        "Marketing Document Catalog",
+        "Campaign Approval",
+        "Lead Handoff"
+      ]
+    },
+    {
+      "id": "case-04",
+      "mode": "hybrid",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 12.531458865851164,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Board Priorities",
+        "Platform Reliability Report",
+        "Q4 Financial Report",
+        "Brand And Content Calendar",
+        "Onboarding Checklist"
+      ]
+    },
+    {
+      "id": "case-05",
+      "mode": "hybrid",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 9.373208042234182,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Annual Planning Forecast",
+        "Finance Document Catalog",
+        "Q4 Financial Report",
+        "Procurement Thresholds",
+        "Vendor Payment Guide"
+      ]
+    },
+    {
+      "id": "case-06",
+      "mode": "hybrid",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 8.760124910622835,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Annual Planning Forecast",
+        "Q4 Financial Report",
+        "Expense Reimbursement",
+        "Procurement Thresholds",
+        "Travel Policy"
+      ]
+    },
+    {
+      "id": "case-07",
+      "mode": "hybrid",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 9.805249981582165,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Benefits And Leave Policy",
+        "Employee Handbook",
+        "Office Hours",
+        "Payroll Calendar",
+        "Employee Handbook"
+      ]
+    },
+    {
+      "id": "case-08",
+      "mode": "hybrid",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 9.683625306934118,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Benefits And Leave Policy",
+        "Hr Document Catalog",
+        "Company Document Catalog",
+        "Travel Policy",
+        "Remote Work Policy"
+      ]
+    },
+    {
+      "id": "case-09",
+      "mode": "hybrid",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 9.350792039185762,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Brand And Content Calendar",
+        "Marketing Document Catalog",
+        "Marketing Campaign Expenses",
+        "Employee Handbook",
+        "Brand Assets"
+      ]
+    },
+    {
+      "id": "case-10",
+      "mode": "hybrid",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 9.324040729552507,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Brand And Content Calendar",
+        "Employee Handbook",
+        "Marketing Campaign Expenses",
+        "Security And AI Usage Policy",
+        "Campaign Approval"
+      ]
+    },
+    {
+      "id": "case-11",
+      "mode": "hybrid",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 12.128415983170271,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Security And AI Usage Policy",
+        "Platform Reliability Report",
+        "Company Document Catalog",
+        "Onboarding Checklist",
+        "Vendor Contract Rules"
+      ]
+    },
+    {
+      "id": "case-12",
+      "mode": "hybrid",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 15.176833141595125,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Vendor Contract Rules",
+        "Vendor Review",
+        "Vendor Payment Guide",
+        "Legal Document Catalog",
+        "Procurement Thresholds"
+      ]
+    },
+    {
+      "id": "case-13",
+      "mode": "hybrid",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 10.4117919690907,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Office Hours",
+        "Company Document Catalog",
+        "Security And AI Usage Policy",
+        "Employee Handbook",
+        "Lead Handoff"
+      ]
+    },
+    {
+      "id": "case-14",
+      "mode": "hybrid",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 9.709374979138374,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Equipment Support",
+        "Employee Handbook",
+        "Performance Reviews",
+        "Employee Payroll Policy",
+        "Employee Handbook"
+      ]
+    },
+    {
+      "id": "case-15",
+      "mode": "hybrid",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 10.341791901737452,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Travel Policy",
+        "Company Document Catalog",
+        "Remote Work Policy",
+        "Employee Handbook",
+        "Marketing Campaign Expenses"
+      ]
+    },
+    {
+      "id": "case-16",
+      "mode": "hybrid",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 9.816291276365519,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Expense Reimbursement",
+        "Finance Document Catalog",
+        "Invoice Processing",
+        "Annual Planning Forecast",
+        "Employee Handbook"
+      ]
+    },
+    {
+      "id": "case-17",
+      "mode": "hybrid",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 9.44733340293169,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Expense Reimbursement",
+        "Invoice Processing",
+        "Finance Document Catalog",
+        "Annual Planning Forecast",
+        "Travel Policy"
+      ]
+    },
+    {
+      "id": "case-18",
+      "mode": "hybrid",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 11.592082679271698,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Invoice Processing",
+        "Vendor Payment Guide",
+        "Vendor Payment Guide",
+        "Finance Document Catalog",
+        "Procurement Thresholds"
+      ]
+    },
+    {
+      "id": "case-19",
+      "mode": "hybrid",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 9.718040935695171,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Procurement Thresholds",
+        "Vendor Payment Guide",
+        "Finance Document Catalog",
+        "Invoice Processing",
+        "Vendor Payment Guide"
+      ]
+    },
+    {
+      "id": "case-20",
+      "mode": "hybrid",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 9.993082843720913,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Onboarding Checklist",
+        "Payroll Calendar",
+        "Employee Handbook",
+        "Hr Document Catalog",
+        "Remote Work Policy"
+      ]
+    },
+    {
+      "id": "case-21",
+      "mode": "hybrid",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 9.629500098526478,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Performance Reviews",
+        "Employee Payroll Policy",
+        "Onboarding Checklist",
+        "Employee Handbook",
+        "Hr Document Catalog"
+      ]
+    },
+    {
+      "id": "case-22",
+      "mode": "hybrid",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 8.654500357806683,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Payroll Calendar",
+        "Employee Payroll Policy",
+        "Performance Reviews",
+        "Hr Document Catalog",
+        "Security And AI Usage Policy"
+      ]
+    },
+    {
+      "id": "case-23",
+      "mode": "hybrid",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 10.185459163039923,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Campaign Approval",
+        "Marketing Campaign Expenses",
+        "Marketing Document Catalog",
+        "Brand And Content Calendar",
+        "Brand Assets"
+      ]
+    },
+    {
+      "id": "case-24",
+      "mode": "hybrid",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 9.486666880548,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Lead Handoff",
+        "Marketing Document Catalog",
+        "Campaign Approval",
+        "Marketing Campaign Expenses",
+        "Brand And Content Calendar"
+      ]
+    },
+    {
+      "id": "case-25",
+      "mode": "hybrid",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 9.648292325437069,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Brand Assets",
+        "Campaign Approval",
+        "Brand And Content Calendar",
+        "Marketing Document Catalog",
+        "Lead Handoff"
+      ]
+    },
+    {
+      "id": "case-26",
+      "mode": "hybrid",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 9.318249765783548,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Release Checklist",
+        "Engineering Document Catalog",
+        "Platform Reliability Report",
+        "Backup Retention",
+        "Security And AI Usage Policy"
+      ]
+    },
+    {
+      "id": "case-27",
+      "mode": "hybrid",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 9.021291974931955,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Backup Retention",
+        "Engineering Document Catalog",
+        "Platform Reliability Report",
+        "Release Checklist",
+        "Office Hours"
+      ]
+    },
+    {
+      "id": "case-28",
+      "mode": "hybrid",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 8.773957844823599,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Data Retention",
+        "Legal Document Catalog",
+        "Vendor Review",
+        "Vendor Contract Rules",
+        "Office Hours"
+      ]
+    },
+    {
+      "id": "case-29",
+      "mode": "hybrid",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 9.054167196154594,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Vendor Review",
+        "Vendor Contract Rules",
+        "Legal Document Catalog",
+        "Equipment Support",
+        "Data Retention"
+      ]
+    },
+    {
+      "id": "case-30",
+      "mode": "hybrid",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 11.619249824434519,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Quarterly Review",
+        "Performance Reviews",
+        "Vendor Review",
+        "Board Priorities",
+        "Campaign Approval"
+      ]
+    },
+    {
+      "id": "case-31",
+      "mode": "hybrid",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 9.22758411616087,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Employee Handbook",
+        "Company Document Catalog",
+        "Employee Handbook",
+        "Marketing Campaign Expenses",
+        "Brand And Content Calendar"
+      ]
+    },
+    {
+      "id": "case-32",
+      "mode": "hybrid",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 9.491333272308111,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Employee Handbook",
+        "Onboarding Checklist",
+        "Performance Reviews",
+        "Payroll Calendar",
+        "Remote Work Policy"
+      ]
+    },
+    {
+      "id": "case-33",
+      "mode": "hybrid",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 9.384749922901392,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Vendor Payment Guide",
+        "Vendor Payment Guide",
+        "Invoice Processing",
+        "Procurement Thresholds",
+        "Finance Document Catalog"
+      ]
+    },
+    {
+      "id": "case-34",
+      "mode": "hybrid",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 9.666041005402803,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Vendor Payment Guide",
+        "Finance Document Catalog",
+        "Vendor Payment Guide",
+        "Procurement Thresholds",
+        "Invoice Processing"
+      ]
+    },
+    {
+      "id": "case-51",
+      "mode": "hybrid",
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "latency_ms": 10.150416754186153,
+      "unauthorized_sources": 0,
+      "titles": [
+        "Brand And Content Calendar",
+        "Marketing Campaign Expenses",
+        "Employee Handbook",
+        "Marketing Document Catalog",
+        "Lead Handoff"
+      ]
+    }
+  ],
+  "limitations": "Single relevant document/page per fixture; recall is hit rate. Small development corpus, not independent holdout or LLM answer accuracy. Latencies are local warm timings, not a production SLA."
+}

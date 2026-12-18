@@ -12,7 +12,7 @@ load_dotenv()
 
 class Settings(BaseSettings):
     app_env: str = "local"
-    groq_api_key: str | None = None
+    groq_api_key: str | None = Field(default=None, repr=False)
     groq_model: str = "openai/gpt-oss-20b"
     demo_mode: bool = False
     answer_mode: str = "auto"

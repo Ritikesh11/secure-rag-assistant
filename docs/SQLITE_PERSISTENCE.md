@@ -23,7 +23,10 @@ when it uses `.local/ui-preview/users.json` as its legacy user source.
 | `legacy_imports` | Source path, digest, imported count, import time and backup location |
 | `app_metadata` | Initialization markers, including intentionally empty user stores |
 
-The database has an application identifier and schema version 1. Unrelated or
+The initial SQLite release used schema version 1. Portfolio upgrades migrate it
+transactionally through version 2 (FTS5), 3 (API sessions, request limits and timings)
+and 4 (conversations and turns), without replacing existing users/events.
+The database has an application identifier and schema version. Unrelated or
 newer databases are rejected rather than modified. Role/status/version constraints,
 unique keys and foreign keys protect the relational structure. Values use SQL
 parameters; table names come only from the fixed log-type allowlist.
@@ -178,6 +181,13 @@ SQLite contains private account hashes and operational identity data. File mode
 ephemeral cloud storage durable. Do not put this database on an arbitrary network
 share or claim multi-replica readiness; a shared client/server database is a
 separate architectural step.
+
+Saved chat history is private owner-scoped state, not another legacy import.
+Passwords, bearer tokens and role claims are never accepted as conversation
+content metadata. Source files are checked by current authorization and digest
+before old answers are shown. Changes to a user's role/departments hide chats
+from the old permission scope; a password reset alone does not delete history.
+See [portfolio upgrades](PORTFOLIO_UPGRADES.md) for the later verification results.
 
 References: [Python sqlite3](https://docs.python.org/3.13/library/sqlite3.html),
 [SQLite transactions](https://www.sqlite.org/lang_transaction.html), and

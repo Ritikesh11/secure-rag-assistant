@@ -4,7 +4,7 @@ This is the original longer production roadmap. The scoped Fall work and actual
 results are recorded in [FALL_2026_PROGRESS.md](../FALL_2026_PROGRESS.md). Cloud
 ideas below are future work, may cost money, and were not executed in this phase.
 
-## Added In The Local Demo
+## Spring Local Demo (Historical)
 
 - Login screen with department-specific demo users.
 - Hashed demo passwords instead of plain password storage.
@@ -21,6 +21,11 @@ ideas below are future work, may cost money, and were not executed in this phase
 - Source previews for authorized retrieved chunks.
 - Helpful / needs-work feedback buttons.
 - CI workflow for unit tests, ingestion, and RAG regression evals.
+
+Current portfolio work supersedes the JSON-only storage and adds hybrid retrieval,
+an authenticated FastAPI interface, request timings and permission-aware saved
+conversations. See [portfolio upgrades](PORTFOLIO_UPGRADES.md) and the README for
+current behavior; this historical list is not the present implementation inventory.
 
 ## Best Upgrades When Moving To Cloud
 

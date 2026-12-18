@@ -37,6 +37,9 @@ jobs:
       - name: Run unit tests
         run: pytest tests
 
+      - name: Check Python errors
+        run: python -m ruff check app tests evals/benchmark_retrieval.py scripts/load_test.py --select F
+
       - name: Check public files for secrets and private state
         run: python scripts/check_public_files.py
 
@@ -48,3 +51,9 @@ jobs:
 
       - name: Run original behavior suite offline
         run: python evals/run_chatbot_checks.py
+
+      - name: Compare authorized retrieval modes without an LLM
+        run: python evals/benchmark_retrieval.py
+
+      - name: Exercise concurrent local API requests without API charges
+        run: python scripts/load_test.py --requests 20 --workers 2
