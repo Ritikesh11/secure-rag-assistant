@@ -40,8 +40,17 @@ Examples of non-secret request bodies:
 ```
 
 Continue a saved chat by supplying the `conversation_id` from its earlier answer.
-This groups and persists turns; prior turns are not inserted into the LLM prompt
-and do not implement conversational query rewriting.
+The server loads and reauthorizes that owner's history, resolves short follow-ups,
+and retrieves current authorized context again. Client-supplied history, roles or
+department claims are not accepted. Live generation can include at most six recent
+redacted messages (1,200 characters each) for references, never as factual evidence.
+The latest retrieved context remains the source of facts.
+
+Responses include `response_type` (`answer`, `clarification`, `blocked`, `smalltalk`
+or `documents`) and `options` (display labels, when a choice is offered). A
+clarification has mode `no_generation`; it is not a live model answer. For example,
+ask `marketing budget`, then send `spending` with the returned `conversation_id`.
+Full behavior and limits: [conversational chat](CONVERSATIONAL_CHAT.md).
 
 ## Routes
 

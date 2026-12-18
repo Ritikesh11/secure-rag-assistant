@@ -26,6 +26,10 @@ when it uses `.local/ui-preview/users.json` as its legacy user source.
 The initial SQLite release used schema version 1. Portfolio upgrades migrate it
 transactionally through version 2 (FTS5), 3 (API sessions, request limits and timings)
 and 4 (conversations and turns), without replacing existing users/events.
+Version 5 adds `conversation_turns.dialogue_json` for clarification choices and
+resolved query state. Existing turns receive `{}`; their original columns are
+unchanged. The migration test compares every pre-existing table value before
+and after this upgrade. Old source-backed turns can still anchor follow-ups.
 The database has an application identifier and schema version. Unrelated or
 newer databases are rejected rather than modified. Role/status/version constraints,
 unique keys and foreign keys protect the relational structure. Values use SQL

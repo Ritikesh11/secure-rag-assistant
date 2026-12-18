@@ -68,8 +68,36 @@ account/session status is verified on reads and writes. A changed role/departmen
 scope hides old chats, including titles. Saved source grants also require current
 file permissions and matching file digests. Password resets alone preserve history
 for the next valid session. History is stored with PII redaction, not encryption;
-the private SQLite file and online backups remain sensitive. Saving conversations
-does not add LLM memory, pronoun resolution or sharing between users.
+the private SQLite file and online backups remain sensitive. The initial saved-chat
+release stored transcripts only. The subsequent [conversation upgrade](CONVERSATIONAL_CHAT.md)
+adds bounded reference/choice resolution and recent-message context, not sharing
+between users or an unrestricted long-term memory.
+
+## Conversational Clarification
+
+The next increment fixes generic budget requests being inferred as Finance even
+when Marketing is explicit. Budget/report requests without a department can use
+the employee's single department; executives are asked to specify one.
+Broad questions get a focused choice, and the next turn can select it in plain
+language. Explicit periods are checked independently of vector similarity.
+Close semantic matches without enough lexical support are offered as topics to
+confirm, not assumed to answer an unknown fact. Generic budgets are not silently
+treated as approved totals just because a document contains campaign spending.
+
+Schema 5 persists the redacted dialogue state without replacing existing data.
+Both Streamlit and FastAPI reload owner-scoped history before resolving a turn.
+No separate LLM routing/rewrite call was added. Clarification is local and free;
+live answers still require a valid key. A longer key lifetime does not change the
+model's capabilities.
+
+Local verification passed 229 automated tests, the existing 52 deterministic
+regressions and 15 original behavior checks, plus all 32 turns in 14 new synthetic
+conversations. The new tests cover schema-4 data preservation, uploaded Q1 source
+selection, period mismatch, expired-key handling (existing mock), bounded/redacted
+live prompts (mock), API ownership, Streamlit continuity and guardrails after context.
+The browser walkthrough verified Maya's budget-to-spending flow and Priya's missing
+Q1-to-Q4 selection, both explicitly labeled local/extractive where generation occurred.
+No live Groq evaluation was run for this increment; the expired key was not used.
 
 ## Reproduce And Interpret Results
 

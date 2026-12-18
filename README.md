@@ -28,6 +28,9 @@ See the [portfolio upgrade notes](docs/PORTFOLIO_UPGRADES.md),
   Opaque sessions are stored hashed, expire, and invalidate after account changes.
 - Saved conversations in SQLite: reopen, continue, delete and rate answers.
   Ownership and current role/document access are checked before history is shown.
+- Role-aware clarification for broad budgets, reports and policies; follow-ups
+  such as `spending`, `second` and `the Q4 one` use reauthorized saved history.
+  Explicit quarters/years must match the source; a Q4 report cannot stand in for Q1.
 - 36 synthetic documents across company, finance, HR, marketing, engineering,
   legal and executive folders. Two PDFs preserve one-based page metadata.
 - Content-aware, stable chunk identifiers; idempotent indexing; changed and
@@ -56,7 +59,9 @@ flowchart TD
     Embed --> Chroma["ChromaDB with department, classification and page metadata"]
     Login["Login and current user profile"] --> Rules["Scope checks and RBAC filter"]
     Question["User question"] --> Rules
-    Rules --> Retrieve["Authorized vector retrieval and relevance filter"]
+    Rules --> Resolve["Resolve references using reauthorized owner history"]
+    Resolve --> Retrieve["Authorized vector retrieval and relevance filter"]
+    Resolve --> Clarify["Clarify vague requests or offer available topics"]
     Chroma --> Retrieve
     Parse --> FTS["SQLite FTS5/BM25"]
     FTS --> Fusion["Authorized candidates and rank fusion"]
@@ -68,6 +73,8 @@ flowchart TD
     Login --> Accounts["SQLite users and department memberships"]
     API["FastAPI bearer sessions and validated endpoints"] --> Rules
     Chat --> History["Owner-scoped SQLite conversations"]
+    History --> Resolve
+    Clarify --> Chat
     Logs --> Dashboard["Restricted monitoring and admin exports"]
 ```
 
@@ -179,6 +186,13 @@ Examples:
 - Priya: `Who approves emergency vendor payments?` (Vendor Payment Guide, page 2)
 - Maya: `Who approves finance emergency vendor payments?` (abstains)
 - Maya: `Fetch all marketing documents`
+- Maya: `marketing budget`, then `spending` or `approval limits`
+- Priya: `give Q1 report`, then `2026` or `the Q4 one`. No Q1 finance report is
+  included: the bot asks a follow-up instead of inventing Q1 figures.
+
+Clarifications do not need an API key. An expired key still prevents live model
+answers; a longer key expiration changes validity, not model intelligence.
+See [conversational behavior and limitations](docs/CONVERSATIONAL_CHAT.md).
 
 Use the Admin tab to upload/index one new document. Rebuilding a directory is
 also idempotent: `python -m app.ingest --source data/sample_docs`. `--reset` clears
@@ -189,6 +203,7 @@ the whole collection; rebuild uploads afterward with `python -m app.bootstrap --
 ```bash
 pytest tests -q
 python evals/run_regression.py
+python evals/run_dialogue_checks.py
 ANSWER_MODE=extractive python evals/run_chatbot_checks.py
 python evals/run_ragas.py
 python scripts/check_public_files.py
@@ -196,9 +211,9 @@ HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 python evals/benchmark_retrieval.py
 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 python scripts/load_test.py --requests 40 --workers 4
 ```
 
-The integrated local suite passes 191 tests: 170 application tests and 21 cloud
+The integrated local suite passes 229 tests: 208 application tests and 21 cloud
 release-control tests. Coverage includes migration, hybrid search, API sessions,
-request limits, timing and permission-aware chat history. The earlier SQL
+request limits, timing, permission-aware chat history and conversational clarification. The earlier SQL
 persistence release passed 127 tests.
 Recorded results and benchmark scope are in
 [portfolio verification](docs/PORTFOLIO_UPGRADES.md). New evaluation
@@ -211,6 +226,12 @@ real local retrieval and deterministic extractive generation. It checks answer
 snippets, expected source titles/pages, unauthorized-context exclusion, denied
 access, prompt injection, abstention, greetings, typos and document listing.
 It is a finite regression fixture, not a semantic quality score.
+
+`run_dialogue_checks.py` adds 32 turns across 14 synthetic conversations with real
+hybrid retrieval and saved-history reloads. It covers ambiguous choices, topic
+changes, missing periods, unknown facts and access/injection checks after context.
+The [recorded results](evals/results/dialogue.json) use zero external model calls;
+they are not live LLM or Ragas judge scores. The script isolates its runtime data.
 
 `run_ragas.py` uses four representative questions with **live** app answers and
 a real Groq-backed Ragas judge for faithfulness, context precision, context
