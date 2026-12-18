@@ -20,6 +20,7 @@ from app.health import collect_health_checks
 from app.ingest import ingest
 from app.rag import RagService, RetrievedSource, is_document_listing_request
 from app.rbac import Classification, UserProfile, load_user_records
+from app.storage import SQLiteStore
 from app.presentation import clean_answer, filter_documents
 
 
@@ -500,6 +501,15 @@ def run() -> None:
                 "The document index is not ready. Run python -m app.bootstrap --index and check local logs."
             )
             return
+
+    from app.search import ensure_keyword_index
+
+    if settings.retrieval_mode != "vector":
+        # Only a populated, real index needs a one-time lexical backfill.
+        with SQLiteStore(settings.db_path).connection() as connection:
+            indexed = connection.execute("SELECT 1 FROM search_chunks LIMIT 1").fetchone()
+        if not indexed and settings.chroma_dir.exists():
+            ensure_keyword_index(settings)
 
     labels = ["Chat", "Documents"]
     if user.can_view_monitoring:

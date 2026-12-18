@@ -117,7 +117,7 @@ def chunks_for_file(path: Path, root: Path) -> tuple[list[str], list[str], list[
     return ids, chunks, metas
 
 
-def index_file(path: Path, root: Path, collection=None) -> int:
+def index_file(path: Path, root: Path, collection=None, *, settings=None) -> int:
     collection = collection if collection is not None else get_collection()
     ids, chunks, metas = chunks_for_file(path, root)
     old_ids = collection.get(where={"source": source_key(path)}, include=[])["ids"]
@@ -126,10 +126,14 @@ def index_file(path: Path, root: Path, collection=None) -> int:
     stale = sorted(set(old_ids) - set(ids))
     if stale:
         collection.delete(ids=stale)
+    if settings is not None:
+        from app.search import KeywordIndex
+
+        KeywordIndex(settings.db_path).replace_source(source_key(path), ids, chunks, metas)
     return len(chunks)
 
 
-def ingest(source_dir: Path, reset: bool = False) -> int:
+def ingest(source_dir: Path, reset: bool = False, *, settings=None) -> int:
     if not source_dir.is_dir():
         raise ValueError(f"Document folder does not exist: {source_dir}")
     files = sorted(
@@ -138,12 +142,13 @@ def ingest(source_dir: Path, reset: bool = False) -> int:
     # Parse every file before modifying the index, so malformed input preserves the old index.
     for path in files:
         chunks_for_file(path, source_dir)
-    collection = get_collection()
+    settings = settings or get_settings()
+    collection = get_collection(settings)
     if reset:
         existing = collection.get(include=[])["ids"]
         if existing:
             collection.delete(ids=existing)
-    count = sum(index_file(path, source_dir, collection) for path in files)
+    count = sum(index_file(path, source_dir, collection, settings=settings) for path in files)
     old = collection.get(where={"index_root": source_key(source_dir)}, include=["metadatas"])
     present = {source_key(p) for p in files}
     stale = [
@@ -151,6 +156,12 @@ def ingest(source_dir: Path, reset: bool = False) -> int:
     ]
     if stale:
         collection.delete(ids=stale)
+    from app.search import KeywordIndex, rebuild_keyword_index
+
+    if reset:
+        rebuild_keyword_index(settings)
+    else:
+        KeywordIndex(settings.db_path).prune(source_key(source_dir), present)
     return count
 
 

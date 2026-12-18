@@ -1,5 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from dotenv import load_dotenv
 from pydantic import Field
@@ -15,6 +16,7 @@ class Settings(BaseSettings):
     groq_model: str = "openai/gpt-oss-20b"
     demo_mode: bool = False
     answer_mode: str = "auto"
+    retrieval_mode: Literal["vector", "keyword", "hybrid"] = "hybrid"
     bootstrap_admin_email: str | None = None
     bootstrap_admin_password: str | None = Field(default=None, repr=False)
     embedding_model: str = "all-MiniLM-L6-v2"

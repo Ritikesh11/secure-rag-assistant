@@ -8,7 +8,7 @@ from contextlib import closing, contextmanager
 from copy import deepcopy
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 APPLICATION_ID = int.from_bytes(b"SRAG", "big")
 LOG_FIELDS = {
     "usage": (
@@ -130,6 +130,11 @@ class SQLiteStore:
         app_id = connection.execute("PRAGMA application_id").fetchone()[0]
         if version == SCHEMA_VERSION and app_id == APPLICATION_ID:
             return
+        if app_id == APPLICATION_ID and 1 <= version < SCHEMA_VERSION:
+            connection.execute("ROLLBACK")
+            connection.execute("BEGIN IMMEDIATE")
+            self._upgrade(connection)
+            return
         if (
             version
             or app_id
@@ -142,7 +147,8 @@ class SQLiteStore:
         connection.execute("ROLLBACK")
         connection.execute("BEGIN IMMEDIATE")
         if connection.execute("PRAGMA application_id").fetchone()[0] == APPLICATION_ID:
-            if connection.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION:
+            if 1 <= connection.execute("PRAGMA user_version").fetchone()[0] <= SCHEMA_VERSION:
+                self._upgrade(connection)
                 return
             raise ValueError("Unsupported database schema version.")
         connection.execute("""CREATE TABLE app_metadata (
@@ -176,6 +182,19 @@ class SQLiteStore:
             connection.execute(f"CREATE INDEX idx_{kind}_timestamp ON {kind}_events(timestamp)")
             connection.execute(f"CREATE INDEX idx_{kind}_user ON {kind}_events(user_email)")
         connection.execute(f"PRAGMA application_id = {APPLICATION_ID}")
+        connection.execute("PRAGMA user_version = 1")
+        self._upgrade(connection)
+
+    def _upgrade(self, connection):
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        if not 1 <= version <= SCHEMA_VERSION:
+            raise ValueError("Unsupported database schema version.")
+        if version < 2:
+            connection.execute("""CREATE VIRTUAL TABLE search_chunks USING fts5(
+                chunk_id UNINDEXED, source UNINDEXED, department UNINDEXED,
+                classification UNINDEXED, page UNINDEXED, index_root UNINDEXED,
+                content_hash UNINDEXED, title, text
+            )""")
         connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
     def _load_users(self, connection):

@@ -1,4 +1,5 @@
 import re
+import hashlib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -27,6 +28,7 @@ class RetrievedSource:
     title: str = ""
     distance: float | None = None
     page: int | None = None
+    chunk_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -239,7 +241,14 @@ class RagService:
         except Exception:
             return None
 
-    def retrieve(self, question: str, user: UserProfile, k: int = 4) -> RetrievalResult:
+    def retrieve(
+        self, question: str, user: UserProfile, k: int = 4, *, mode=None, filter_sources=True
+    ) -> RetrievalResult:
+        from app.search import KeywordIndex, reciprocal_rank_fusion
+
+        mode = mode or self.settings.retrieval_mode
+        if mode not in {"vector", "keyword", "hybrid"}:
+            raise ValueError("Unknown retrieval mode.")
         chroma_filter = build_chroma_filter(user)
         denied_departments = {
             department
@@ -248,6 +257,54 @@ class RagService:
         }
         if denied_departments and not (requested_departments(question) - denied_departments):
             return RetrievalResult([], len(denied_departments))
+        count = max(k, 20) if mode == "hybrid" else k
+        dense = self._dense_candidates(question, user, count, chroma_filter) if mode != "keyword" else []
+        lexical = []
+        if mode != "vector":
+            rows = KeywordIndex(self.settings.db_path).search(question, user, count)
+            if rows:
+                current = self.metadata_collection.get(
+                    ids=[row["chunk_id"] for row in rows], include=["documents", "metadatas"]
+                )
+                by_id = {
+                    key: (text, meta) for key, text, meta in zip(
+                        current["ids"], current["documents"], current["metadatas"], strict=True
+                    )
+                }
+                for row in rows:
+                    value = by_id.get(row["chunk_id"])
+                    if not value:
+                        continue
+                    text, meta = value
+                    # Chroma is authoritative: ignore stale lexical text or ACL metadata.
+                    if (
+                        not can_access_document(user, meta)
+                        or meta.get("content_hash", "") != row["content_hash"]
+                        or text != row["text"]
+                    ):
+                        continue
+                    lexical.append((row["chunk_id"], self._retrieved_source(text, meta, row["chunk_id"])))
+        if mode == "hybrid":
+            ranked = reciprocal_rank_fusion([dense, lexical], limit=count)
+        else:
+            ranked = dense if mode == "vector" else lexical
+        sources = [source for _, source in ranked]
+        if filter_sources:
+            sources = filter_relevant_sources(question, sources)
+        return RetrievalResult(sources[:k], len(denied_departments))
+
+    @staticmethod
+    def _retrieved_source(document, metadata, chunk_id, distance=None):
+        return RetrievedSource(
+            text=redact_pii(document), source=str(metadata.get("source", "unknown")),
+            department=str(metadata.get("department", "unknown")),
+            classification=str(metadata.get("classification", "internal")),
+            title=str(metadata.get("title", "")), distance=distance,
+            page=int(metadata["page"]) if metadata.get("page") else None,
+            chunk_id=chunk_id,
+        )
+
+    def _dense_candidates(self, question, user, k, chroma_filter):
         query_args = {
             "query_texts": [question],
             "n_results": k,
@@ -260,30 +317,21 @@ class RagService:
         documents = results.get("documents", [[]])[0]
         metadatas = results.get("metadatas", [[]])[0]
         distances = results.get("distances", [[]])[0]
+        ids = results.get("ids", [[]])[0]
 
         sources: list[RetrievedSource] = []
-        denied_source_count = len(denied_departments)
-        for document, metadata, distance in zip(documents, metadatas, distances, strict=False):
+        for position, (document, metadata, distance) in enumerate(zip(documents, metadatas, distances, strict=False)):
             if not can_access_document(user, metadata):
-                denied_source_count += 1
                 continue
             if distance is not None and float(distance) > self.max_retrieval_distance:
                 continue
-            sources.append(
-                RetrievedSource(
-                    text=redact_pii(document),
-                    source=str(metadata.get("source", "unknown")),
-                    department=str(metadata.get("department", "unknown")),
-                    classification=str(metadata.get("classification", "internal")),
-                    title=str(metadata.get("title", "")),
-                    distance=float(distance) if distance is not None else None,
-                    page=int(metadata["page"]) if metadata.get("page") else None,
-                )
-            )
-        return RetrievalResult(
-            sources=filter_relevant_sources(question, sources),
-            denied_source_count=denied_source_count,
-        )
+            key = ids[position] if position < len(ids) else hashlib.sha256(
+                (str(metadata.get("source")) + document).encode()
+            ).hexdigest()
+            sources.append((key, self._retrieved_source(
+                document, metadata, key, float(distance) if distance is not None else None
+            )))
+        return sources
 
     def list_documents(self, question: str, user: UserProfile) -> RetrievalResult:
         requested = requested_departments(question)
