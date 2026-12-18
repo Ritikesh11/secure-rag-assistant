@@ -9,6 +9,10 @@ import chromadb
 
 from app.audit import append_audit_event, make_audit_event
 from app.config import Settings, get_settings
+from app.dialogue import (
+    budget_options, contextual_fragment, document_options, natural_fragment, period_matches,
+    quarter, resolve_question, terms as dialogue_terms, year,
+)
 from app.guardrails import check_question_scope, normalize_domain_term, redact_pii
 from app.ingest import SUPPORTED_SUFFIXES, parse_metadata, read_document_text, get_collection
 from app.llm import LlmAnswer, generate_answer
@@ -43,6 +47,7 @@ class RagResponse:
     denied_source_count: int = 0
     request_id: str = ""
     timings: dict = field(default_factory=dict)
+    dialogue: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -112,7 +117,7 @@ def _terms(text: str) -> set[str]:
     words = re.findall(r"[a-zA-Z0-9]+", text.lower())
     terms = set()
     for word in words:
-        if len(word) < 3 or word in STOPWORDS:
+        if (len(word) < 3 and not re.fullmatch(r"q[1-4]", word)) or word in STOPWORDS:
             continue
         terms.add(normalize_domain_term(word))
     return terms
@@ -149,7 +154,7 @@ def _compress_source_text(question: str, text: str, max_sentences: int = 2) -> s
     return " ".join(sentence for _, sentence in ranked[:max_sentences])
 
 
-def build_llm_context(question: str, sources: list[RetrievedSource]) -> str:
+def build_llm_context(question: str, sources: list[RetrievedSource], *, overview=False) -> str:
     return "\n\n".join(
         "\n".join(
             [
@@ -157,7 +162,7 @@ def build_llm_context(question: str, sources: list[RetrievedSource]) -> str:
                 f"Title: {source.title}",
                 f"Department: {source.department}",
                 f"Citation: {source.title}" + (f", page {source.page}" if source.page else ""),
-                _compress_source_text(question, source.text),
+                source.text if overview else _compress_source_text(question, source.text),
             ]
         )
         for source in sources
@@ -459,24 +464,54 @@ class RagService:
             content_hash=str(metadata.get("content_hash", "")),
         )
 
-    def ask(self, question: str, user: UserProfile) -> RagResponse:
+    def ask(self, question: str, user: UserProfile, *, history=None) -> RagResponse:
         from app.telemetry import new_request_id, record_request
 
         identifier, timings = new_request_id(), {}
         start = perf_counter()
         status = "error"
         try:
-            response = self._answer(question, user, timings)
+            response = self._answer(question, user, timings, history=history)
             status = "blocked" if response.blocked_reason else "ok"
+            if not response.dialogue:
+                response = replace(response, dialogue={
+                    "version": 1,
+                    "response_type": "blocked" if response.blocked_reason else (
+                        "documents" if is_document_listing_request(question) else "smalltalk"
+                    ),
+                })
             return replace(response, request_id=identifier, timings=timings)
         finally:
             timings["total_ms"] = (perf_counter() - start) * 1000
             record_request(self.settings, identifier, user, "rag.ask", status, timings["total_ms"], timings)
 
-    def _answer(self, question: str, user: UserProfile, timings) -> RagResponse:
+    def _clarify(self, question, user, plan, answer, sources=(), options=(), denied=0):
+        append_audit_event(
+            self.settings.db_path,
+            make_audit_event(user=user, question=question, status="clarification",
+                             source_count=len(sources), denied_source_count=denied,
+                             sources=[s.source for s in sources]),
+        )
+        if options:
+            answer += "\n\n" + "\n".join(f"- {o['label']}" for o in options)
+        return RagResponse(answer, list(sources), None, None, denied,
+                           dialogue=plan.state("clarification", options))
+
+    def _available_topics(self, plan, user):
+        available = [s for s in self.list_documents(plan.department or "", user).sources
+                     if not _is_catalog_source(s)]
+        if plan.topic == "report":
+            available = [s for s in available if re.search(r"report|forecast", s.title, re.I)]
+        elif plan.topic == "policy":
+            available = [s for s in available if re.search(r"policy|handbook", s.title, re.I)]
+        options = document_options(available, plan.department)
+        return [s for s in available if s.title in {o["label"] for o in options}], options
+
+    def _answer(self, question: str, user: UserProfile, timings, *, history=None) -> RagResponse:
         if not user.active:
             return RagResponse("Please sign in again.", [], "inactive_user", None)
         scope = check_question_scope(question)
+        plan = resolve_question(question, user, history)
         if scope.intent == "smalltalk":
             append_audit_event(
                 self.settings.db_path,
@@ -494,7 +529,11 @@ class RagService:
                 usage=None,
             )
 
-        if not scope.allowed:
+        # History can resolve an ordinary fragment, never override an explicit security block.
+        conversational = scope.reason_code == "unknown" and (
+            (plan.followup and contextual_fragment(question, history)) or natural_fragment(question)
+        )
+        if not scope.allowed and not conversational:
             append_audit_event(
                 self.settings.db_path,
                 make_audit_event(
@@ -534,12 +573,54 @@ class RagService:
                 denied_source_count=retrieval.denied_source_count,
             )
 
+        query = plan.query
         start = perf_counter()
-        retrieval = self.retrieve(question, user)
+        retrieval = self.retrieve(query, user)
         timings["retrieval_ms"] = (perf_counter() - start) * 1000
-        sources = retrieval.sources
+        sources = [s for s in retrieval.sources if period_matches(query, s)]
+        denied = retrieval.denied_source_count
+        words = dialogue_terms(question) - {"company", "marketing", "finance", "hr", "engineering", "legal"}
+        broad_budget = plan.topic == "budget" and (
+            (bool(words) and words <= {"budget", "allocation"})
+            or (not words and plan.followup and bool(requested_departments(question)))
+        )
+        broad_report = plan.topic == "report" and bool(words) and words <= {"report", "financial", "results"}
+        broad_policy = plan.topic == "policy" and bool(words) and words <= {"policy", "guideline", "rule"}
+        broad_department = plan.department and not words and plan.topic == "general"
+        if not denied and (broad_report or broad_policy or broad_department):
+            related, options = self._available_topics(plan, user)
+            return self._clarify(question, user, plan, "Which topic or document would you like help with?", related, options)
+        if not denied and (broad_budget or plan.ambiguous_choice):
+            options = budget_options(plan.department) if broad_budget else []
+            if plan.ambiguous_choice:
+                from app.dialogue import last_state
+
+                options = last_state(history).get("options", [])
+            if broad_budget and not plan.department:
+                return self._clarify(question, user, plan, "Which department and reporting period is the budget for?")
+            return self._clarify(
+                question, user, plan,
+                "Which of these did you mean?" if plan.ambiguous_choice else "What would you like to know about the budget?",
+                sources=sources, options=options,
+            )
+        if not sources and not denied:
+            if quarter(query) or year(query) or plan.topic in {"report", "policy"}:
+                related, options = self._available_topics(plan, user) if plan.topic in {"report", "policy"} else ([], [])
+                period = " ".join(p for p in (quarter(query), year(query)) if p)
+                missing = f"I couldn't find a matching {period + ' ' if period else ''}{'report' if plan.topic == 'report' else 'document'} in the available information."
+                followup = " Which year do you mean?" if period and not year(query) else " Which document or topic do you mean?"
+                if options:
+                    followup += " I can also help with one of these:"
+                return self._clarify(question, user, plan, missing + followup, related, options)
+            # Semantic similarity suggests a topic, not proof of an answer. Confirm it first.
+            candidates = self.retrieve(query, user, filter_sources=False).sources
+            close = [s for s in candidates if s.distance is not None and s.distance <= 0.72
+                     and not _is_catalog_source(s) and period_matches(query, s)]
+            if close:
+                options = document_options(close, plan.department)
+                return self._clarify(question, user, plan, "Are you asking about one of these topics?", close, options)
         if not sources:
-            answer = "I do not have enough authorized company information to answer that."
+            answer = "I couldn't find that in the information available to me. Which topic, document, or reporting period do you mean?"
             append_audit_event(
                 self.settings.db_path,
                 make_audit_event(
@@ -556,10 +637,14 @@ class RagService:
                 blocked_reason=None,
                 usage=None,
                 denied_source_count=retrieval.denied_source_count,
+                dialogue=plan.state("clarification"),
             )
-        context = build_llm_context(question, sources)
+        context = build_llm_context(plan.focus or query, sources, overview=plan.overview)
         start = perf_counter()
-        llm_answer = generate_answer(question, context, user, self.settings)
+        llm_answer = generate_answer(
+            query, context, user, self.settings,
+            history=history if plan.followup else None, overview=plan.overview,
+        )
         timings["generation_ms"] = (perf_counter() - start) * 1000
         citations = sorted(
             {f"{source.title} (page {source.page})" for source in sources if source.page}
@@ -584,4 +669,5 @@ class RagService:
             blocked_reason=None,
             usage=llm_answer,
             denied_source_count=retrieval.denied_source_count,
+            dialogue=plan.state(),
         )

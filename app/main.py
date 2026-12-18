@@ -422,7 +422,9 @@ def _render_chat(user: UserProfile, service: RagService, settings) -> None:
                     )
                 if sources:
                     source_label = "Source documents"
-                    if len(sources) == 1:
+                    if message.get("dialogue", {}).get("response_type") == "clarification":
+                        source_label = "Related documents"
+                    elif len(sources) == 1:
                         source_label = f"Source: {_source_title(sources[0])}"
                         if sources[0].page:
                             source_label += f" | Page {sources[0].page}"
@@ -459,8 +461,11 @@ def _submit_question(question, user, service, settings):
         st.markdown(question)
     with st.spinner("Searching company knowledge..."):
         try:
-            response = service.ask(question, user)
-            identifier, turn = ChatHistory(settings).save_turn(
+            saved = ChatHistory(settings)
+            current_id = st.session_state.get("conversation_id")
+            history = saved.load(current_id, user)["messages"] if current_id else []
+            response = service.ask(question, user, history=history)
+            identifier, turn = saved.save_turn(
                 user, question, response, identifier=st.session_state.get("conversation_id"),
                 listing=is_document_listing_request(question),
             )
@@ -485,6 +490,7 @@ def _submit_question(question, user, service, settings):
             "listing": is_document_listing_request(question),
             "turn_id": turn,
             "request_id": response.request_id,
+            "dialogue": response.dialogue,
         }
     )
     st.rerun()

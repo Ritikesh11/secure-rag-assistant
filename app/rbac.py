@@ -1,6 +1,7 @@
 import json
 import os
 import tempfile
+import re
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -174,13 +175,13 @@ DEMO_USERS.update(load_users())
 
 def requested_departments(question: str) -> set[str]:
     normalized = question.lower()
-    normalized_terms = {normalize_domain_term(word) for word in normalized.split()}
+    normalized_terms = {normalize_domain_term(word) for word in re.findall(r"\w+", normalized)}
     found = {department for department in KNOWN_DEPARTMENTS if department in normalized_terms}
-    if "payroll" in normalized or "salary" in normalized or "employee data" in normalized:
+    if {"payroll", "salary", "compensation"} & normalized_terms or "employee data" in normalized:
         found.add("hr")
-    if "revenue" in normalized or "financial" in normalized or "budget" in normalized:
+    if not found and ({"revenue", "financial"} & normalized_terms):
         found.add("finance")
-    if "campaign" in normalized or "webinar" in normalized:
+    if not found and ({"campaign", "webinar"} & normalized_terms):
         found.add("marketing")
     return found
 

@@ -148,7 +148,7 @@ def test_streamlit_can_open_saved_chat_and_start_new_without_deleting_it(isolate
 
 def test_streamlit_persists_new_turn_and_feedback(isolated_runtime, monkeypatch):
     monkeypatch.setattr("app.rag.RagService.collection_count", lambda self: 38)
-    monkeypatch.setattr("app.rag.RagService.ask", lambda *args: answer())
+    monkeypatch.setattr("app.rag.RagService.ask", lambda *args, **kwargs: answer())
     app = AppTest.from_file("streamlit_app.py", default_timeout=20)
     app.session_state["user_email"] = MAYA.email
     app.session_state["auth_version"] = 0

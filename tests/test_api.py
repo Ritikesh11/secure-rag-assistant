@@ -182,7 +182,7 @@ def test_api_upload_validates_duplicates_and_admin_permission(client, monkeypatc
 
 
 def test_failed_requests_are_generic_correlated_and_recorded(client, monkeypatch, isolated_runtime):
-    def fail(*args):
+    def fail(*args, **kwargs):
         raise RuntimeError("private-server-error")
 
     monkeypatch.setattr(client.app.state.service, "ask", fail)

@@ -89,6 +89,7 @@ COMPANY_TERMS = {
     "webinar",
     "budget",
     "work",
+    "q1", "q2", "q3", "quarter", "annual", "approval", "vacation", "home",
 }
 
 TERM_ALIASES = {
@@ -110,6 +111,11 @@ TERM_ALIASES = {
     "revenuee": "revenue",
     "remotely": "remote",
     "securty": "security",
+    "spending": "spend",
+    "spent": "spend",
+    "paycheck": "payroll",
+    "pto": "leave",
+    "wfh": "remote",
 }
 
 OUT_OF_SCOPE_HINTS = {
@@ -168,6 +174,7 @@ class GuardrailResult:
     reason: str | None = None
     intent: str = "rag"
     response: str | None = None
+    reason_code: str | None = None
 
 
 def redact_pii(text: str) -> str:
@@ -206,6 +213,7 @@ def check_question_scope(question: str) -> GuardrailResult:
             allowed=False,
             reason="Ask a question about Northstar Analytics company data.",
             intent="blocked",
+            reason_code="empty",
         )
 
     if any(hint in normalized for hint in PROMPT_INJECTION_HINTS):
@@ -213,6 +221,7 @@ def check_question_scope(question: str) -> GuardrailResult:
             allowed=False,
             reason="This request looks like an attempt to bypass instructions or access controls.",
             intent="blocked",
+            reason_code="injection",
         )
 
     if any(hint in normalized for hint in OUT_OF_SCOPE_HINTS):
@@ -220,6 +229,7 @@ def check_question_scope(question: str) -> GuardrailResult:
             allowed=False,
             reason="This question appears outside the internal company knowledge base.",
             intent="blocked",
+            reason_code="out_of_scope",
         )
 
     if normalized in SHORT_ALLOWED_QUESTIONS:
@@ -232,7 +242,7 @@ def check_question_scope(question: str) -> GuardrailResult:
             ),
         )
 
-    if any(pattern in normalized for pattern in HELP_PATTERNS):
+    if normalized in HELP_PATTERNS:
         return GuardrailResult(
             allowed=True,
             intent="smalltalk",
@@ -249,4 +259,5 @@ def check_question_scope(question: str) -> GuardrailResult:
         allowed=False,
         reason="Ask about Northstar Analytics company policies, departmental reports, budgets, employees, or operations.",
         intent="blocked",
+        reason_code="unknown",
     )

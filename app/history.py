@@ -103,7 +103,8 @@ class ChatHistory:
                  "mode": usage.get("mode") if usage else None,
                  "error_code": usage.get("error_code") if usage else None,
                  "listing": bool(turn["listing"]), "rated": bool(turn["rated"]),
-                 "turn_id": turn["id"], "request_id": turn["request_id"]},
+                 "turn_id": turn["id"], "request_id": turn["request_id"],
+                 "dialogue": json.loads(turn["dialogue_json"])},
             ])
         return {"id": row["id"], "title": row["title"], "messages": messages}
 
@@ -125,10 +126,11 @@ class ChatHistory:
                                    (identifier, actor.email, acl_digest(actor), question[:80], now, now))
             cursor = connection.execute(
                 """INSERT INTO conversation_turns(conversation_id, question, answer, sources_json,
-                    grants_json, usage_json, listing, created_at, request_id)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    grants_json, usage_json, listing, created_at, request_id, dialogue_json)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (identifier, question, answer, json.dumps(sources), json.dumps(grants),
-                 json.dumps(usage), int(listing), now, response.request_id),
+                 json.dumps(usage), int(listing), now, response.request_id,
+                 redact_pii(json.dumps(response.dialogue, ensure_ascii=False))),
             )
             connection.execute("UPDATE conversations SET updated_at=? WHERE id=?", (now, identifier))
         return identifier, cursor.lastrowid

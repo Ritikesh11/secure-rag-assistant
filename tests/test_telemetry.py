@@ -10,7 +10,7 @@ from evals.benchmark_retrieval import rank_metrics, percentile
 def test_rag_error_is_timed_without_saving_exception_or_prompt(isolated_runtime, monkeypatch):
     service = RagService(isolated_runtime)
 
-    def fail(*args):
+    def fail(*args, **kwargs):
         raise RuntimeError("private-error-value")
 
     monkeypatch.setattr(service, "_answer", fail)

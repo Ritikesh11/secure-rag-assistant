@@ -226,9 +226,8 @@ def create_app(settings=None, service=None):
         if not body.question.strip():
             raise HTTPException(422, "Question must not be blank.")
         history = ChatHistory(settings)
-        if body.conversation_id:
-            history.load(body.conversation_id, user)
-        response = app.state.service.ask(body.question, user)
+        messages = history.load(body.conversation_id, user)["messages"] if body.conversation_id else []
+        response = app.state.service.ask(body.question, user, history=messages)
         from app.rag import is_document_listing_request
 
         conversation, turn = history.save_turn(
@@ -238,7 +237,9 @@ def create_app(settings=None, service=None):
         return {"answer": response.answer, "sources": [document_info(s) for s in response.sources],
                 "mode": response.usage.mode if response.usage else "no_generation",
                 "request_id": response.request_id, "timings": response.timings,
-                "conversation_id": conversation, "turn_id": turn}
+                "conversation_id": conversation, "turn_id": turn,
+                "response_type": response.dialogue.get("response_type", "answer"),
+                "options": [o["label"] for o in response.dialogue.get("options", [])]}
 
     @app.get("/conversations", tags=["Chat"])
     def conversations(user=Depends(actor)):
