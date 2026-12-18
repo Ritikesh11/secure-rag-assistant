@@ -36,6 +36,9 @@ jobs:
       - name: Run unit tests
         run: pytest tests
 
+      - name: Check public files for secrets and private state
+        run: python scripts/check_public_files.py
+
       - name: Build vector index
         run: python -m app.bootstrap --index
 

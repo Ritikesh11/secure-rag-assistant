@@ -222,6 +222,20 @@ def test_concurrent_log_inserts_and_recent_order(tmp_path):
     assert store.read_logs("audit", limit=3) == all_rows[-3:]
 
 
+def test_zero_log_limit_returns_no_rows(tmp_path):
+    store = SQLiteStore(tmp_path / "state.sqlite3")
+    store.append_log("audit", {"timestamp": "2026-12-18", "question": "saved"})
+    assert store.read_logs("audit", limit=0) == []
+    assert len(store.read_logs("audit", limit=None)) == 1
+
+
+@pytest.mark.parametrize("limit", [-1, True, False, 1.5, "1"])
+def test_invalid_log_limits_are_rejected(tmp_path, limit):
+    store = SQLiteStore(tmp_path / "state.sqlite3")
+    with pytest.raises(ValueError, match="nonnegative integer"):
+        store.read_logs("audit", limit=limit)
+
+
 def test_invalid_identifiers_and_failed_edit_do_not_corrupt_data(tmp_path):
     store = SQLiteStore(tmp_path / "state.sqlite3")
     store.replace_users(DEFAULT_USER_RECORDS)

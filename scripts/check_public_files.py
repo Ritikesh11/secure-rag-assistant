@@ -7,7 +7,11 @@ from pathlib import Path
 PATTERNS = [
     re.compile(rb"gsk_[A-Za-z0-9]{20,}"),
     re.compile(rb"gh[pousr]_[A-Za-z0-9]{20,}"),
-    re.compile(rb"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
+    re.compile(rb"github_pat_[A-Za-z0-9_]{20,}"),
+    re.compile(rb"sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{24,}"),
+    re.compile(rb"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"),
+    re.compile(rb"AIza[A-Za-z0-9_-]{30,}"),
+    re.compile(rb"-----BEGIN (?:[A-Z0-9]+ )?PRIVATE KEY-----"),
     re.compile(rb"\bB\d{8}\b"),
 ]
 BANNED = {".env", "data/users.json"}
@@ -20,6 +24,9 @@ def main():
     for name in paths:
         if (
             name in BANNED
+            or Path(name).name == ".env"
+            or (Path(name).name.startswith(".env.") and Path(name).name != ".env.example")
+            or name.endswith(".streamlit/secrets.toml")
             or any(
                 part in {".venv", ".local", ".runtime", "chroma_db", "logs", "__pycache__", "legacy-backups"}
                 for part in Path(name).parts

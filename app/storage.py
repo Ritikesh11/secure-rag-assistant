@@ -310,10 +310,12 @@ class SQLiteStore:
     def read_logs(self, kind, limit=None):
         if kind not in LOG_FIELDS:
             raise ValueError("Unknown log type.")
-        if limit is not None and (not isinstance(limit, int) or limit < 0):
+        if limit is not None and (
+            not isinstance(limit, int) or isinstance(limit, bool) or limit < 0
+        ):
             raise ValueError("Log limit must be a nonnegative integer.")
         with self.connection() as connection:
-            if limit:
+            if limit is not None:
                 rows = connection.execute(
                     f"SELECT payload_json FROM {kind}_events ORDER BY id DESC LIMIT ?", (limit,)
                 ).fetchall()[::-1]

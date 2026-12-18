@@ -138,12 +138,15 @@ usage and a model list-price estimate are not proof of a live request or a charg
 
 ## Verification and scope
 
-The final integrated local run passed 109 tests (82 existing and 27 new), the
+The final integrated local run passed 127 tests (82 existing and 45 new), the
 52-case deterministic suite, and the original 15 behavior checks. Added coverage
 includes source preservation, exact duplicate log rows, malformed imports,
 atomic rollback, repeat migration, concurrent inserts/account changes, last-admin
 protection, password/session behavior, backup restoration, CSV permissions and UI
-views. These are local results, not a new remote CI or live LLM-judge run.
+views. Review added zero-row/invalid log-limit cases and public-file scanner tests.
+The scanner now checks additional API-key formats and nested secret files, and
+runs in CI. These are local results, not a live LLM-judge run; GitHub CI results
+are reported separately.
 
 The final ARM64 image also passed the offline container smoke suite and a restart
 check: all seven seeded account records/password hashes and the recorded log
