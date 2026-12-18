@@ -58,8 +58,8 @@ source access, expected clarifications, unknown periods and unsafe continuations
 HF offline flags assume the embedding weights are cached. Generation is always
 extractive, even if a real API key exists in the shell or `.env`.
 
-Recorded evidence: [32 turns / 14 conversations](../evals/results/dialogue.json).
-The full local test suite passed 229 tests. These are development regressions,
+Recorded evidence: [39 turns / 17 conversations](../evals/results/dialogue.json).
+The full local test suite passed 237 tests. These are development regressions,
 not an independent holdout, general semantic-understanding benchmark or live
 Ragas evaluation. The existing Ragas scores are unchanged.
 
@@ -73,6 +73,9 @@ Ragas evaluation. The existing Ragas scores are unchanged.
 - New Chat clears conversational context. Changing a source or access scope can
   hide older chats until the user starts a new one; it must not preserve stale access.
 - A reporting year absent from both source title and text is not assumed to match.
+  A year or metric supplied while choosing a report is retained. Multi-quarter
+  or multi-year requests ask for one period, and a generic "the report" does not
+  silently select an option. Long context cannot truncate the latest follow-up.
 - Guardrails and PII redaction are limited rules, not complete adversarial defenses.
 - To restore live Groq answers, replace `GROQ_API_KEY` directly in local `.env`,
   use `ANSWER_MODE=auto`, and restart the app. Do not paste the key into chat or

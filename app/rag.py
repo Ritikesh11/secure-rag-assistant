@@ -574,6 +574,9 @@ class RagService:
             )
 
         query = plan.query
+        if plan.ambiguous_period:
+            return self._clarify(question, user, plan,
+                                 "Which single quarter and year should I use? Please choose one reporting period at a time.")
         start = perf_counter()
         retrieval = self.retrieve(query, user)
         timings["retrieval_ms"] = (perf_counter() - start) * 1000

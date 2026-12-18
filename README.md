@@ -211,7 +211,7 @@ HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 python evals/benchmark_retrieval.py
 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 python scripts/load_test.py --requests 40 --workers 4
 ```
 
-The integrated local suite passes 229 tests: 208 application tests and 21 cloud
+The integrated local suite passes 237 tests: 216 application tests and 21 cloud
 release-control tests. Coverage includes migration, hybrid search, API sessions,
 request limits, timing, permission-aware chat history and conversational clarification. The earlier SQL
 persistence release passed 127 tests.
@@ -227,9 +227,11 @@ snippets, expected source titles/pages, unauthorized-context exclusion, denied
 access, prompt injection, abstention, greetings, typos and document listing.
 It is a finite regression fixture, not a semantic quality score.
 
-`run_dialogue_checks.py` adds 32 turns across 14 synthetic conversations with real
+`run_dialogue_checks.py` adds 39 turns across 17 synthetic conversations with real
 hybrid retrieval and saved-history reloads. It covers ambiguous choices, topic
 changes, missing periods, unknown facts and access/injection checks after context.
+Report choices retain explicit years and metrics; ambiguous multi-period requests
+ask for a single period instead of silently selecting one.
 The [recorded results](evals/results/dialogue.json) use zero external model calls;
 they are not live LLM or Ragas judge scores. The script isolates its runtime data.
 

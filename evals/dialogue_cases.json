@@ -54,6 +54,19 @@
     {"question": "policies", "type": "clarification", "contains": ["Remote Work Policy"]},
     {"question": "Remote Work Policy", "type": "answer", "contains": ["three days"]}
   ]},
+  {"id": "explicit-year-on-choice", "user": "priya.finance@northstar.local", "turns": [
+    {"question": "give Q1 report", "type": "clarification"},
+    {"question": "Q4 2026", "type": "clarification", "contains": ["Q4 2026"], "excludes": ["18.4"], "no_generation": true}
+  ]},
+  {"id": "multiple-period-choice", "user": "priya.finance@northstar.local", "turns": [
+    {"question": "report", "type": "clarification"},
+    {"question": "Q1 and Q4 reports", "type": "clarification", "contains": ["Which single quarter"], "excludes": ["18.4"], "no_generation": true, "no_sources": true},
+    {"question": "Q4", "type": "answer", "contains": ["18.4"], "title": "Q4 Financial Report"}
+  ]},
+  {"id": "specific-metric-on-choice", "user": "priya.finance@northstar.local", "turns": [
+    {"question": "give Q1 report", "type": "clarification"},
+    {"question": "Q4 revenue", "type": "answer", "contains": ["18.4"], "excludes": ["850K", "9%"]}
+  ]},
   {"id": "ambiguous-confirmation", "user": "maya.marketing@northstar.local", "turns": [
     {"question": "marketing budget", "type": "clarification"},
     {"question": "yes", "type": "clarification", "contains": ["Which of these"], "no_generation": true},

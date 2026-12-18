@@ -90,14 +90,21 @@ No separate LLM routing/rewrite call was added. Clarification is local and free;
 live answers still require a valid key. A longer key lifetime does not change the
 model's capabilities.
 
-Local verification passed 229 automated tests, the existing 52 deterministic
-regressions and 15 original behavior checks, plus all 32 turns in 14 new synthetic
+Local verification passed 237 automated tests, the existing 52 deterministic
+regressions and 15 original behavior checks, plus all 39 turns in 17 new synthetic
 conversations. The new tests cover schema-4 data preservation, uploaded Q1 source
 selection, period mismatch, expired-key handling (existing mock), bounded/redacted
 live prompts (mock), API ownership, Streamlit continuity and guardrails after context.
 The browser walkthrough verified Maya's budget-to-spending flow and Priya's missing
 Q1-to-Q4 selection, both explicitly labeled local/extractive where generation occurred.
 No live Groq evaluation was run for this increment; the expired key was not used.
+
+Pre-release review found and fixed report-choice rewrites that could drop a newly
+specified year or metric. The resolver now retains those constraints and asks for
+one reporting period when multiple quarters/years are requested. It also avoids
+selecting on generic words such as "the report" and retains the latest message
+when older resolved context approaches the length cap. Eight additional tests
+and three additional conversation scenarios cover these cases.
 
 ## Reproduce And Interpret Results
 

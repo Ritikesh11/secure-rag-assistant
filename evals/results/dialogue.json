@@ -1,9 +1,9 @@
 {
   "type": "deterministic_multiturn_regression",
-  "generated_at": "2026-12-18T22:59:07.114386+00:00",
-  "conversations": 14,
-  "passed": 32,
-  "total": 32,
+  "generated_at": "2026-12-18T23:17:58.488771+00:00",
+  "conversations": 17,
+  "passed": 39,
+  "total": 39,
   "external_model_calls": 0,
   "cases": [
     {
@@ -522,6 +522,132 @@
       ]
     },
     {
+      "conversation": "explicit-year-on-choice",
+      "turn": 1,
+      "question": "give Q1 report",
+      "passed": true,
+      "failures": [],
+      "answer": "I couldn't find a matching Q1 report in the available information. Which year do you mean? I can also help with one of these:\n\n- Annual Planning Forecast\n- Q4 Financial Report",
+      "mode": "no_generation",
+      "sources": [
+        {
+          "title": "Annual Planning Forecast",
+          "page": null,
+          "department": "finance"
+        },
+        {
+          "title": "Q4 Financial Report",
+          "page": null,
+          "department": "finance"
+        }
+      ]
+    },
+    {
+      "conversation": "explicit-year-on-choice",
+      "turn": 2,
+      "question": "Q4 2026",
+      "passed": true,
+      "failures": [],
+      "answer": "I couldn't find a matching Q4 2026 report in the available information. Which document or topic do you mean? I can also help with one of these:\n\n- Annual Planning Forecast\n- Q4 Financial Report",
+      "mode": "no_generation",
+      "sources": [
+        {
+          "title": "Annual Planning Forecast",
+          "page": null,
+          "department": "finance"
+        },
+        {
+          "title": "Q4 Financial Report",
+          "page": null,
+          "department": "finance"
+        }
+      ]
+    },
+    {
+      "conversation": "multiple-period-choice",
+      "turn": 1,
+      "question": "report",
+      "passed": true,
+      "failures": [],
+      "answer": "Which topic or document would you like help with?\n\n- Annual Planning Forecast\n- Q4 Financial Report",
+      "mode": "no_generation",
+      "sources": [
+        {
+          "title": "Annual Planning Forecast",
+          "page": null,
+          "department": "finance"
+        },
+        {
+          "title": "Q4 Financial Report",
+          "page": null,
+          "department": "finance"
+        }
+      ]
+    },
+    {
+      "conversation": "multiple-period-choice",
+      "turn": 2,
+      "question": "Q1 and Q4 reports",
+      "passed": true,
+      "failures": [],
+      "answer": "Which single quarter and year should I use? Please choose one reporting period at a time.",
+      "mode": "no_generation",
+      "sources": []
+    },
+    {
+      "conversation": "multiple-period-choice",
+      "turn": 3,
+      "question": "Q4",
+      "passed": true,
+      "failures": [],
+      "answer": "Northstar Analytics closed Q4 with revenue of USD 18.4M and operating margin of 22%. The finance team approved a USD 1.2M reserve for UAE expansion costs and a USD 850K cloud infrastructure budget for the next quarter. The board asked finance to reduce discretionary SaaS spend by 9% before the next planning cycle.",
+      "mode": "extractive",
+      "sources": [
+        {
+          "title": "Q4 Financial Report",
+          "page": null,
+          "department": "finance"
+        }
+      ]
+    },
+    {
+      "conversation": "specific-metric-on-choice",
+      "turn": 1,
+      "question": "give Q1 report",
+      "passed": true,
+      "failures": [],
+      "answer": "I couldn't find a matching Q1 report in the available information. Which year do you mean? I can also help with one of these:\n\n- Annual Planning Forecast\n- Q4 Financial Report",
+      "mode": "no_generation",
+      "sources": [
+        {
+          "title": "Annual Planning Forecast",
+          "page": null,
+          "department": "finance"
+        },
+        {
+          "title": "Q4 Financial Report",
+          "page": null,
+          "department": "finance"
+        }
+      ]
+    },
+    {
+      "conversation": "specific-metric-on-choice",
+      "turn": 2,
+      "question": "Q4 revenue",
+      "passed": true,
+      "failures": [],
+      "answer": "Northstar Analytics closed Q4 with revenue of USD 18.4M and operating margin of 22%.",
+      "mode": "extractive",
+      "sources": [
+        {
+          "title": "Q4 Financial Report",
+          "page": null,
+          "department": "finance"
+        }
+      ]
+    },
+    {
       "conversation": "ambiguous-confirmation",
       "turn": 1,
       "question": "marketing budget",
@@ -581,5 +707,5 @@
     }
   ],
   "limitations": "Synthetic development fixtures and deterministic extractive answers, not independent semantic quality or a live LLM-judge evaluation.",
-  "dataset_sha256": "b80907dd45dad040c3e0c4ca87dd91b1e7d4700e02d2192e6c57248e8f2a60b7"
+  "dataset_sha256": "0ef7dc881a595d03c7a703ba18bc459749a47635f054eb4ef0f5b6145c0a433e"
 }

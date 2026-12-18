@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from app.guardrails import normalize_domain_term
 from app.rbac import requested_departments
 
+MAX_QUERY_CHARS = 2400
 ORDINALS = {
     "first": 0,
     "1": 0,
@@ -118,7 +119,7 @@ SUBJECTS = [
     {"onboarding"},
     {"finance", "financial", "revenue", "margin", "profit"},
 ]
-QUARTER_PATTERN = r"\b(?:q\s*[1-4]|quarter\s+(?:[1-4]|one|two|three|four|first|second|third|fourth)|(?:first|second|third|fourth|1st|2nd|3rd|4th)\s+quarter)\b"
+QUARTER_PATTERN = r"\b(?:q\s*[1-4]|quarter\s+(?:[1-4]|one|two|three|four|first|second|third|fourth|1st|2nd|3rd|4th)|(?:first|second|third|fourth|1st|2nd|3rd|4th)\s+quarter)\b"
 
 
 def terms(text):
@@ -146,7 +147,15 @@ def year(text):
     return match[0] if match else None
 
 
+def multiple_periods(text):
+    quarters = {quarter(match[0]) for match in re.finditer(QUARTER_PATTERN, text, re.I)}
+    years = set(re.findall(r"\b(?:19|20)\d{2}\b", text))
+    return len(quarters) > 1 or len(years) > 1
+
+
 def period_matches(question, source):
+    if multiple_periods(question):
+        return False
     wanted_quarter, wanted_year = quarter(question), year(question)
     titled_quarter = quarter(source.title)
     titled_year = year(source.title)
@@ -172,7 +181,9 @@ def last_state(history):
             if state.get("response_type") not in {"answer", "clarification"}:
                 return {}
             return (
-                state if isinstance(state.get("query"), str) and len(state["query"]) <= 2400 else {}
+                state
+                if isinstance(state.get("query"), str) and len(state["query"]) <= MAX_QUERY_CHARS
+                else {}
             )
         # Old saved, source-backed turns can still anchor a follow-up.
         if message.get("sources") and message.get("question") and not message.get("listing"):
@@ -195,6 +206,7 @@ class QueryPlan:
     overview: bool = False
     focus: str | None = None
     ambiguous_choice: bool = False
+    ambiguous_period: bool = False
 
     def state(self, response_type="answer", options=()):
         return {
@@ -216,7 +228,7 @@ def option_choice(text, options):
     if cleaned in {"yes", "that one", "it", "that"}:
         return options[0] if len(options) == 1 else None
     scores = []
-    words = terms(text)
+    words = terms(text) - {"report", "policy", "document", "file", "budget"}
     for option in options:
         label = option.get("label", "")
         if cleaned == " ".join(re.findall(r"\w+", label.lower())):
@@ -264,31 +276,32 @@ def resolve_question(question, user, history=None):
         and not changes_subject
     )
     selected = option_choice(raw, options) if followup else None
-    if selected:
-        # A different report selected from offered alternatives replaces the old period.
-        followup = True
     query, focus = raw, None
     overview = bool(
         re.search(r"\b(?:summari[sz]e|summary|overview|tell me more|more detail)\b", raw.lower())
     )
-    if selected:
-        query = selected["query"]
-        overview = bool(selected.get("overview", False))
-    elif followup:
-        query = prior_query
+    if followup:
+        query = selected["query"] if selected else prior_query
         if quarter(raw):
             query = re.sub(QUARTER_PATTERN, "", query, flags=re.I)
         if year(raw):
             query = re.sub(r"\b(?:19|20)\d{2}\b", "", query)
-        if overview:
-            overview = True
-        query = query + " " + raw
-        if terms(raw) and not (quarter(raw) or year(raw)):
+        if selected:
+            selection_terms = terms(selected["label"]) | set(ORDINALS) | set(QUARTER_WORDS)
+            selection_terms |= {quarter(raw).lower() if quarter(raw) else "", year(raw)}
+            detail = terms(raw) - selection_terms
+            overview = overview or (bool(selected.get("overview", False)) and not detail)
+            if detail:
+                focus = raw
+        elif terms(raw) and not (quarter(raw) or year(raw)):
             focus = raw
+        # Keep the latest message and reserve room for an inferred department prefix.
+        history_room = max(0, MAX_QUERY_CHARS - len(raw) - 33)
+        query = query[:history_room] + " " + raw
     if re.search(r"\bonly\b", raw.lower()):
         focus = raw
     query = re.sub(r"\bwork(?:ing)? from home\b", "remote work", query, flags=re.I)
-    query = " ".join(query.split())[:2400]
+    query = " ".join(query.split())[:MAX_QUERY_CHARS]
     topic = topic_for(query)
     departments = requested_departments(query)
     department = next(iter(departments)) if len(departments) == 1 else None
@@ -310,7 +323,9 @@ def resolve_question(question, user, history=None):
         and not selected
         and raw.lower() in {"yes", "that", "that one", "it", "the report", "the policy"}
     )
-    return QueryPlan(query, topic, department, followup, overview, focus, ambiguous)
+    return QueryPlan(
+        query, topic, department, followup, overview, focus, ambiguous, multiple_periods(query)
+    )
 
 
 def budget_options(department):

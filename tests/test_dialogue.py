@@ -136,6 +136,52 @@ def test_missing_year_reply_does_not_repeat_year_question(dialogue_service):
     assert "18.4" not in responses[1].answer
 
 
+@pytest.mark.parametrize("choice", ["Q4 2026", "Q4 2025 Financial Report"])
+def test_report_choice_keeps_explicit_year(dialogue_service, choice):
+    responses, _ = converse(dialogue_service, PRIYA, ["give Q1 report", choice])
+    last = responses[-1]
+    assert last.dialogue["response_type"] == "clarification"
+    assert choice.split()[1] in last.dialogue["query"]
+    assert "18.4" not in last.answer and not last.usage
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Q1 and Q4 reports",
+        "Q4 reports for 2025 and 2026",
+        "first quarter and fourth quarter reports",
+    ],
+)
+def test_multiple_periods_ask_for_one_instead_of_silently_choosing(dialogue_service, question):
+    responses, _ = converse(dialogue_service, PRIYA, ["report", question])
+    assert "Which single quarter and year" in responses[-1].answer
+    assert responses[-1].dialogue["response_type"] == "clarification"
+    assert not responses[-1].usage and not responses[-1].sources
+
+
+def test_report_choice_preserves_requested_metric(dialogue_service):
+    responses, _ = converse(dialogue_service, PRIYA, ["give Q1 report", "Q4 revenue"])
+    last = responses[-1]
+    assert "revenue" in last.dialogue["query"] and "18.4" in last.answer
+    assert "850K" not in last.answer and "9%" not in last.answer
+
+
+def test_generic_report_reference_does_not_choose_for_user(dialogue_service):
+    responses, _ = converse(dialogue_service, PRIYA, ["give Q1 report", "the report"])
+    assert responses[-1].dialogue["response_type"] == "clarification"
+    assert "Which" in responses[-1].answer and "?" in responses[-1].answer
+    assert not responses[-1].usage
+
+
+def test_long_context_keeps_latest_period_and_metric():
+    state = resolve_question("Q1 report", PRIYA).state()
+    state["query"] = "finance Q1 report " + "context " * 295
+    result = resolve_question("Q4 2026 revenue", PRIYA, [{"role": "assistant", "dialogue": state}])
+    assert "Q4 2026 revenue" in result.query and len(result.query) <= 2400
+    assert "Q1" not in result.query
+
+
 @pytest.mark.parametrize(
     "user,question,choice,contains",
     [
