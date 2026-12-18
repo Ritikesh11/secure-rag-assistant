@@ -27,6 +27,13 @@ chroma_db/
 logs/
 data/uploads/
 data/users.json
+*.sqlite
+*.sqlite3
+*.db
+*-journal
+*-wal
+*-shm
+legacy-backups/
 
 # Generated evaluation reports
 evals/latest_results.csv

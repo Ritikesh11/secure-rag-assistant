@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     collection_name: str = "northstar_internal_docs"
     sample_docs_dir: Path = Path("./data/sample_docs")
     user_store_path: Path = Path("./.runtime/users.json")
+    database_path: Path | None = None
     upload_dir: Path = Path("./data/uploads")
     usage_log_path: Path = Path("./logs/usage.csv")
     audit_log_path: Path = Path("./logs/audit.csv")
@@ -29,6 +30,10 @@ class Settings(BaseSettings):
     cost_alert_daily_usd: float = Field(default=5.0, ge=0)
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    @property
+    def db_path(self) -> Path:
+        return self.database_path or self.user_store_path.with_name("assistant.sqlite3")
 
 
 @lru_cache
