@@ -1,18 +1,16 @@
 # Secure RAG Assistant
 
-An internal document assistant built with Python, Streamlit, ChromaDB, SQLite and Groq.
+An internal document assistant built with Python, Streamlit, FastAPI, ChromaDB,
+SQLite and an optional Groq connection.
 Users receive answers from company-wide policies and documents their department
 can access. Northstar Analytics is a fictional company; all included records
 and documents are synthetic.
 
-The Fall 2026 update extends the Spring prototype with safer authentication,
-stable indexing, PDF page citations, monitoring charts and repeatable checks.
-See [Fall progress](FALL_2026_PROGRESS.md), [baseline](docs/BASELINE_2026_12_09.md)
-and the [professor demo guide](docs/PROFESSOR_DEMO.md).
-
-Portfolio development now continues independently of the submitted school work.
-The [SQLite persistence upgrade](docs/SQLITE_PERSISTENCE.md) adds transactional
-account and log storage with a non-destructive import of the existing JSON/CSVs.
+The application runs locally without paid infrastructure. Extractive answers,
+embeddings, hybrid search, authentication, saved chats, monitoring and API tests
+do not require an LLM API key. Live generative answers are optional.
+See the [portfolio upgrade notes](docs/PORTFOLIO_UPGRADES.md),
+[API guide](docs/API.md) and [SQLite migration guide](docs/SQLITE_PERSISTENCE.md).
 
 ## What Works
 
@@ -23,6 +21,13 @@ account and log storage with a non-destructive import of the existing JSON/CSVs.
   hashes after successful login, and session invalidation after resets/edits.
 - SQLite users, normalized department memberships, audit/usage/feedback tables,
   parameterized queries, transactional account edits, and consistent backups.
+- Chroma vector retrieval, SQLite FTS5/BM25 keyword retrieval and reciprocal-rank
+  fusion, with permissions enforced in both paths and current source-file checks.
+- An optional FastAPI service for login/logout, questions, documents, account
+  administration, password resets, log exports and owner-scoped conversations.
+  Opaque sessions are stored hashed, expire, and invalidate after account changes.
+- Saved conversations in SQLite: reopen, continue, delete and rate answers.
+  Ownership and current role/document access are checked before history is shown.
 - 36 synthetic documents across company, finance, HR, marketing, engineering,
   legal and executive folders. Two PDFs preserve one-based page metadata.
 - Content-aware, stable chunk identifiers; idempotent indexing; changed and
@@ -37,6 +42,8 @@ account and log storage with a non-destructive import of the existing JSON/CSVs.
   safeguards, not a guarantee against every adversarial prompt.
 - Daily request, token, estimated-cost, active-user and feedback charts in
   America/New_York. Admin CSV exports neutralize spreadsheet formulas.
+- Correlated request IDs, retrieval/generation timings, p50/p95 latency,
+  failure-rate summaries, bounded API request bodies and per-user request limits.
 - Separate deterministic and real Ragas evaluation reports. Missing judge
   scores never turn into heuristic passes.
 
@@ -51,11 +58,16 @@ flowchart TD
     Question["User question"] --> Rules
     Rules --> Retrieve["Authorized vector retrieval and relevance filter"]
     Chroma --> Retrieve
-    Retrieve --> Context["PII-redacted context with citation labels"]
+    Parse --> FTS["SQLite FTS5/BM25"]
+    FTS --> Fusion["Authorized candidates and rank fusion"]
+    Retrieve --> Fusion
+    Fusion --> Context["PII-redacted context with citation labels"]
     Context --> Answer["Groq GPT-OSS or labeled local extractive answer"]
     Answer --> Chat["Streamlit chat, sources and PDF pages"]
     Chat --> Logs["SQLite usage, audit and feedback tables"]
     Login --> Accounts["SQLite users and department memberships"]
+    API["FastAPI bearer sessions and validated endpoints"] --> Rules
+    Chat --> History["Owner-scoped SQLite conversations"]
     Logs --> Dashboard["Restricted monitoring and admin exports"]
 ```
 
@@ -95,6 +107,20 @@ December 9, 2026. Account availability still requires a working key.
 Never commit `.env` or supply it to Docker at build time. An expired key cannot
 produce live answers; the UI shows fallback mode instead of silently claiming
 that the LLM answered.
+
+### Optional HTTP API
+
+After the same bootstrap, run this in another terminal:
+
+```bash
+source .venv/bin/activate
+ANSWER_MODE=extractive uvicorn app.api:app --host 127.0.0.1 --port 8000 --no-proxy-headers
+```
+
+Open [API documentation](http://127.0.0.1:8000/docs). Streamlit remains an
+in-process client of the shared application services; it does not depend on a
+running HTTP server. The API is a separate interface, not a frontend rewrite or
+a microservice architecture. See [authentication and endpoint examples](docs/API.md).
 
 ## Screenshots
 
@@ -166,10 +192,16 @@ python evals/run_regression.py
 ANSWER_MODE=extractive python evals/run_chatbot_checks.py
 python evals/run_ragas.py
 python scripts/check_public_files.py
+HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 python evals/benchmark_retrieval.py
+HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 python scripts/load_test.py --requests 40 --workers 4
 ```
 
-The SQLite upgrade has 127 passing tests, including migration, rollback,
-concurrency, backup/restore, and Streamlit permission/reset checks. New evaluation
+The integrated local suite passes 191 tests: 170 application tests and 21 cloud
+release-control tests. Coverage includes migration, hybrid search, API sessions,
+request limits, timing and permission-aware chat history. The earlier SQL
+persistence release passed 127 tests.
+Recorded results and benchmark scope are in
+[portfolio verification](docs/PORTFOLIO_UPGRADES.md). New evaluation
 runs can be kept separate with `--output .local/evidence/sqlite/deterministic.json`
 on the regression script or `--output-dir .local/evidence/sqlite` on the original
 behavior script. The older recorded reports remain historical evidence.
@@ -202,18 +234,23 @@ scored differently on the bounded diagnostic, demonstrating judge variability.
 Synthetic-only JSON results are in `evals/results/`. Current verified results
 and limitations are recorded in [Fall progress](FALL_2026_PROGRESS.md). CI uses
 Python 3.13, pinned constraints and offline generation; it does not spend Groq
-quota. The Fall upgrade is merged in
-[PR 1](https://github.com/Ritikesh11/secure-rag-assistant/pull/1).
-See the [acceptance record](docs/ACCEPTANCE_2026_12_09.md) for the historical UI
-test scope, browser evidence and remaining limitations.
+quota. `main` includes the Fall, SQL persistence and verified portfolio features,
+alongside the guarded cloud scheduler. Application merges into `main` are manual;
+the scheduler does not approve or merge future work automatically. The earlier
+[PR 1](https://github.com/Ritikesh11/secure-rag-assistant/pull/1) is merged.
+Historical UI evidence remains in the [acceptance record](docs/ACCEPTANCE_2026_12_09.md).
+
+The retrieval comparison reports Recall@5, MRR@5 and warm p50/p95 timings for
+vector, keyword and hybrid modes. The current small synthetic corpus does not
+demonstrate an accuracy improvement from hybrid search. The concurrency test
+uses an in-process ASGI client, actual local retrieval and extractive answers;
+its results are not a production/network capacity guarantee.
 
 ### Scheduled Cloud Checks
 
-The earlier Fall and SQLite changes are now merged into `main`; PR 1 is merged.
-The later [portfolio features](https://github.com/Ritikesh11/secure-rag-assistant/tree/codex/hybrid-api-history)
-remain on their reviewed feature branch. The guarded
-[cloud check-and-publish workflow](docs/CLOUD_CHECKS.md) checks its explicitly
-approved commit at 6 PM Eastern on 14 weekdays, even when the Mac is off.
+The [cloud check-and-publish workflow](docs/CLOUD_CHECKS.md) checks its explicitly
+approved candidate at 6 PM Eastern on 14 weekdays, even when the Mac is off.
+It does not silently change approval to a new commit when `main` changes.
 Successful checks may advance `codex/verified-portfolio`, never `main`.
 Unchanged work causes no new commits or pushes. No paid runner, model API, personal
 token, artifact upload or saved cache is required for this public-repository workflow.
@@ -230,14 +267,16 @@ Azure has **not** been deployed. No Azure account/subscription is configured.
 The local Docker demonstration is the fallback under the $0 budget. Future
 Azure use requires verified student spending protection, Consumption scale
 0..1, and a free registry. Cloud/local container state is ephemeral unless a
-local volume is mounted. CSV costs are estimates, never billing receipts.
+local volume is mounted. Token costs are estimates, never billing receipts.
+The existing container defaults to Streamlit. The new API has been tested locally;
+no new API container or cloud deployment is implied.
 
 ## Project Layout
 
 ```text
-app/          Streamlit, authentication, RBAC, ingestion, retrieval and SQLite storage
+app/          Streamlit, FastAPI, authentication, RBAC, hybrid retrieval and SQLite storage
 data/sample_docs/  34 Markdown fixtures and two PDF fixtures
-evals/        52 behavior cases, four judge questions and separate results
+evals/        behavior cases, retrieval benchmarks, judge questions and separate results
 tests/        unit, Streamlit UI and security regression tests
 infra/        Azure preparation template and deployment limitations
 scripts/      synthetic fixtures, lock generation, account and public-file checks
@@ -245,3 +284,11 @@ scripts/      synthetic fixtures, lock generation, account and public-file check
 
 MIT licensed. The larger production roadmap in `docs/improvements.md` is
 future work, not a statement of completed features.
+
+## Project History
+
+The original academic milestones remain historical records:
+[Fall progress](FALL_2026_PROGRESS.md), [baseline](docs/BASELINE_2026_12_09.md),
+[acceptance](docs/ACCEPTANCE_2026_12_09.md) and
+[professor demo guide](docs/PROFESSOR_DEMO.md). Personal submission documents
+and real runtime data are not included.

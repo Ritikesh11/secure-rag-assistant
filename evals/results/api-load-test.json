@@ -1,0 +1,16 @@
+{
+  "type": "in_process_asgi_load_test",
+  "generated_at": "2026-12-18T21:18:32.197213+00:00",
+  "requests": 40,
+  "workers": 4,
+  "elapsed_seconds": 1.1187310423702002,
+  "requests_per_second": 35.754795822286276,
+  "p50_ms": 108.92535396851599,
+  "p95_ms": 163.10225008055568,
+  "failures": 0,
+  "incorrect_answers": 0,
+  "unique_request_ids": 40,
+  "mode": "extractive",
+  "api_calls": 0,
+  "limitations": "Local ASGI TestClient, not a network or production capacity benchmark. One repeated synthetic question; warm model and index; includes SQLite history/log writes. Rate limit raised only in this isolated benchmark."
+}

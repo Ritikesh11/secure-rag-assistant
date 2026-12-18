@@ -8,7 +8,7 @@ from contextlib import closing, contextmanager
 from copy import deepcopy
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 4
 APPLICATION_ID = int.from_bytes(b"SRAG", "big")
 LOG_FIELDS = {
     "usage": (
@@ -130,6 +130,11 @@ class SQLiteStore:
         app_id = connection.execute("PRAGMA application_id").fetchone()[0]
         if version == SCHEMA_VERSION and app_id == APPLICATION_ID:
             return
+        if app_id == APPLICATION_ID and 1 <= version < SCHEMA_VERSION:
+            connection.execute("ROLLBACK")
+            connection.execute("BEGIN IMMEDIATE")
+            self._upgrade(connection)
+            return
         if (
             version
             or app_id
@@ -142,7 +147,8 @@ class SQLiteStore:
         connection.execute("ROLLBACK")
         connection.execute("BEGIN IMMEDIATE")
         if connection.execute("PRAGMA application_id").fetchone()[0] == APPLICATION_ID:
-            if connection.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION:
+            if 1 <= connection.execute("PRAGMA user_version").fetchone()[0] <= SCHEMA_VERSION:
+                self._upgrade(connection)
                 return
             raise ValueError("Unsupported database schema version.")
         connection.execute("""CREATE TABLE app_metadata (
@@ -176,6 +182,50 @@ class SQLiteStore:
             connection.execute(f"CREATE INDEX idx_{kind}_timestamp ON {kind}_events(timestamp)")
             connection.execute(f"CREATE INDEX idx_{kind}_user ON {kind}_events(user_email)")
         connection.execute(f"PRAGMA application_id = {APPLICATION_ID}")
+        connection.execute("PRAGMA user_version = 1")
+        self._upgrade(connection)
+
+    def _upgrade(self, connection):
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        if not 1 <= version <= SCHEMA_VERSION:
+            raise ValueError("Unsupported database schema version.")
+        if version < 2:
+            connection.execute("""CREATE VIRTUAL TABLE search_chunks USING fts5(
+                chunk_id UNINDEXED, source UNINDEXED, department UNINDEXED,
+                classification UNINDEXED, page UNINDEXED, index_root UNINDEXED,
+                content_hash UNINDEXED, title, text
+            )""")
+        if version < 3:
+            connection.execute("""CREATE TABLE api_sessions (
+                token_hash TEXT PRIMARY KEY, user_email TEXT NOT NULL REFERENCES users(email)
+                ON DELETE CASCADE, auth_version INTEGER NOT NULL, expires_at REAL NOT NULL
+            )""")
+            connection.execute("""CREATE TABLE rate_windows (
+                bucket TEXT NOT NULL, window INTEGER NOT NULL, count INTEGER NOT NULL,
+                PRIMARY KEY(bucket, window)
+            )""")
+            connection.execute("""CREATE TABLE request_metrics (
+                id INTEGER PRIMARY KEY, timestamp TEXT NOT NULL, request_id TEXT NOT NULL,
+                user_email TEXT, operation TEXT NOT NULL, status TEXT NOT NULL,
+                total_ms REAL NOT NULL, retrieval_ms REAL NOT NULL DEFAULT 0,
+                generation_ms REAL NOT NULL DEFAULT 0
+            )""")
+            connection.execute("CREATE INDEX idx_metrics_timestamp ON request_metrics(timestamp)")
+        if version < 4:
+            connection.execute("""CREATE TABLE conversations (
+                id TEXT PRIMARY KEY, owner_email TEXT NOT NULL REFERENCES users(email)
+                ON DELETE CASCADE, acl_digest TEXT NOT NULL, title TEXT NOT NULL,
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+            )""")
+            connection.execute("CREATE INDEX idx_conversation_owner ON conversations(owner_email, updated_at)")
+            connection.execute("""CREATE TABLE conversation_turns (
+                id INTEGER PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id)
+                ON DELETE CASCADE, question TEXT NOT NULL, answer TEXT NOT NULL,
+                sources_json TEXT NOT NULL, grants_json TEXT NOT NULL, usage_json TEXT NOT NULL,
+                listing INTEGER NOT NULL, rated INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL, request_id TEXT NOT NULL
+            )""")
+            connection.execute("CREATE INDEX idx_turn_conversation ON conversation_turns(conversation_id, id)")
         connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
     def _load_users(self, connection):

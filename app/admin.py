@@ -206,12 +206,18 @@ def upload_and_index(
     )
     try:
         collection = get_collection(settings)
-        count = index_file(path, settings.upload_dir, collection)
+        count = index_file(path, settings.upload_dir, collection, settings=settings)
         return path, count
     except Exception as exc:
         # Roll back only the newly created file/chunks, never existing documents.
         try:
             get_collection(settings).delete(where={"source": source_key(path)})
+        except Exception:
+            pass
+        from app.search import KeywordIndex
+
+        try:
+            KeywordIndex(settings.db_path).remove_source(source_key(path))
         except Exception:
             pass
         path.unlink(missing_ok=True)

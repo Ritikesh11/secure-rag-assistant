@@ -1,5 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from dotenv import load_dotenv
 from pydantic import Field
@@ -11,10 +12,14 @@ load_dotenv()
 
 class Settings(BaseSettings):
     app_env: str = "local"
-    groq_api_key: str | None = None
+    groq_api_key: str | None = Field(default=None, repr=False)
     groq_model: str = "openai/gpt-oss-20b"
     demo_mode: bool = False
     answer_mode: str = "auto"
+    retrieval_mode: Literal["vector", "keyword", "hybrid"] = "hybrid"
+    api_session_seconds: int = Field(default=3600, ge=60, le=86400)
+    api_requests_per_minute: int = Field(default=60, ge=1, le=10000)
+    api_logins_per_minute: int = Field(default=10, ge=1, le=1000)
     bootstrap_admin_email: str | None = None
     bootstrap_admin_password: str | None = Field(default=None, repr=False)
     embedding_model: str = "all-MiniLM-L6-v2"

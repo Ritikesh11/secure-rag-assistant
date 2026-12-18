@@ -28,6 +28,9 @@ The existing feature branch has been published to make the reviewed work availab
 to cloud runners. This is an upload of actual commits, not evidence that those
 features were written on later schedule dates. The application features are not
 automatically merged into main by this workflow.
+The verified portfolio release is also included in main through an explicit
+manual merge. That does not advance or replace the pinned candidate approval;
+future candidate changes still need their own review and approval-file update.
 
 ## What Happens
 

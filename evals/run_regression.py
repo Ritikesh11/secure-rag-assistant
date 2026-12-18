@@ -61,6 +61,10 @@ def main():
         }
     )
     service = RagService(settings)
+    if settings.retrieval_mode != "vector":
+        from app.search import ensure_keyword_index
+
+        ensure_keyword_index(settings)
     cases = json.loads((ROOT / "evals/cases.json").read_text())
     rows = []
     for case in cases:
@@ -92,6 +96,7 @@ def main():
         group["total"] += 1
     report = {
         "type": "deterministic_regression",
+        "retrieval_mode": settings.retrieval_mode,
         "generated_at": datetime.now(UTC).isoformat(),
         "passed": passed,
         "total": len(rows),

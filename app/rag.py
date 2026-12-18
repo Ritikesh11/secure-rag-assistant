@@ -1,5 +1,8 @@
 import re
-from dataclasses import dataclass
+import hashlib
+from dataclasses import dataclass, field, replace
+from time import perf_counter
+from threading import Lock
 from pathlib import Path
 
 import chromadb
@@ -27,6 +30,8 @@ class RetrievedSource:
     title: str = ""
     distance: float | None = None
     page: int | None = None
+    chunk_id: str = ""
+    content_hash: str = ""
 
 
 @dataclass(frozen=True)
@@ -36,6 +41,8 @@ class RagResponse:
     blocked_reason: str | None
     usage: LlmAnswer | None
     denied_source_count: int = 0
+    request_id: str = ""
+    timings: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -212,13 +219,16 @@ class RagService:
         self.settings = settings or get_settings()
         self._collection = None
         self._metadata_collection = None
+        self._collection_lock = Lock()
 
     @property
     def collection(self):
         if self._collection is not None:
             return self._collection
 
-        self._collection = get_collection(self.settings)
+        with self._collection_lock:
+            if self._collection is None:
+                self._collection = get_collection(self.settings)
         return self._collection
 
     @property
@@ -239,7 +249,14 @@ class RagService:
         except Exception:
             return None
 
-    def retrieve(self, question: str, user: UserProfile, k: int = 4) -> RetrievalResult:
+    def retrieve(
+        self, question: str, user: UserProfile, k: int = 4, *, mode=None, filter_sources=True
+    ) -> RetrievalResult:
+        from app.search import KeywordIndex, reciprocal_rank_fusion
+
+        mode = mode or self.settings.retrieval_mode
+        if mode not in {"vector", "keyword", "hybrid"}:
+            raise ValueError("Unknown retrieval mode.")
         chroma_filter = build_chroma_filter(user)
         denied_departments = {
             department
@@ -248,6 +265,69 @@ class RagService:
         }
         if denied_departments and not (requested_departments(question) - denied_departments):
             return RetrievalResult([], len(denied_departments))
+        count = max(k, 20) if mode == "hybrid" else k
+        dense = self._dense_candidates(question, user, count, chroma_filter) if mode != "keyword" else []
+        lexical = []
+        if mode != "vector":
+            rows = KeywordIndex(self.settings.db_path).search(question, user, count)
+            if rows:
+                current = self.metadata_collection.get(
+                    ids=[row["chunk_id"] for row in rows], include=["documents", "metadatas"]
+                )
+                by_id = {
+                    key: (text, meta) for key, text, meta in zip(
+                        current["ids"], current["documents"], current["metadatas"], strict=True
+                    )
+                }
+                for row in rows:
+                    value = by_id.get(row["chunk_id"])
+                    if not value:
+                        continue
+                    text, meta = value
+                    # Chroma is authoritative: ignore stale lexical text or ACL metadata.
+                    if (
+                        not can_access_document(user, meta)
+                        or meta.get("content_hash", "") != row["content_hash"]
+                        or text != row["text"]
+                        or not self._source_is_current(meta, user)
+                    ):
+                        continue
+                    lexical.append((row["chunk_id"], self._retrieved_source(text, meta, row["chunk_id"])))
+        if mode == "hybrid":
+            ranked = reciprocal_rank_fusion([dense, lexical], limit=count)
+        else:
+            ranked = dense if mode == "vector" else lexical
+        sources = [source for _, source in ranked]
+        if filter_sources:
+            sources = filter_relevant_sources(question, sources)
+        return RetrievalResult(sources[:k], len(denied_departments))
+
+    @staticmethod
+    def _retrieved_source(document, metadata, chunk_id, distance=None):
+        return RetrievedSource(
+            text=redact_pii(document), source=str(metadata.get("source", "unknown")),
+            department=str(metadata.get("department", "unknown")),
+            classification=str(metadata.get("classification", "internal")),
+            title=str(metadata.get("title", "")), distance=distance,
+            page=int(metadata["page"]) if metadata.get("page") else None,
+            chunk_id=chunk_id,
+            content_hash=str(metadata.get("content_hash", "")),
+        )
+
+    def _source_is_current(self, metadata, user):
+        path = Path(str(metadata.get("source", ""))).resolve()
+        roots = [self.settings.sample_docs_dir.resolve(), self.settings.upload_dir.resolve()]
+        if not any(path.is_relative_to(root) for root in roots) or not path.is_file():
+            return False
+        try:
+            if not can_access_document(user, parse_metadata(path)):
+                return False
+            expected = metadata.get("content_hash")
+            return not expected or hashlib.sha256(path.read_bytes()).hexdigest() == expected
+        except (OSError, ValueError):
+            return False
+
+    def _dense_candidates(self, question, user, k, chroma_filter):
         query_args = {
             "query_texts": [question],
             "n_results": k,
@@ -260,30 +340,23 @@ class RagService:
         documents = results.get("documents", [[]])[0]
         metadatas = results.get("metadatas", [[]])[0]
         distances = results.get("distances", [[]])[0]
+        ids = results.get("ids", [[]])[0]
 
-        sources: list[RetrievedSource] = []
-        denied_source_count = len(denied_departments)
-        for document, metadata, distance in zip(documents, metadatas, distances, strict=False):
+        sources: list[tuple[str, RetrievedSource]] = []
+        for position, (document, metadata, distance) in enumerate(zip(documents, metadatas, distances, strict=False)):
             if not can_access_document(user, metadata):
-                denied_source_count += 1
+                continue
+            if not self._source_is_current(metadata, user):
                 continue
             if distance is not None and float(distance) > self.max_retrieval_distance:
                 continue
-            sources.append(
-                RetrievedSource(
-                    text=redact_pii(document),
-                    source=str(metadata.get("source", "unknown")),
-                    department=str(metadata.get("department", "unknown")),
-                    classification=str(metadata.get("classification", "internal")),
-                    title=str(metadata.get("title", "")),
-                    distance=float(distance) if distance is not None else None,
-                    page=int(metadata["page"]) if metadata.get("page") else None,
-                )
-            )
-        return RetrievalResult(
-            sources=filter_relevant_sources(question, sources),
-            denied_source_count=denied_source_count,
-        )
+            key = ids[position] if position < len(ids) else hashlib.sha256(
+                (str(metadata.get("source")) + document).encode()
+            ).hexdigest()
+            sources.append((key, self._retrieved_source(
+                document, metadata, key, float(distance) if distance is not None else None
+            )))
+        return sources
 
     def list_documents(self, question: str, user: UserProfile) -> RetrievalResult:
         requested = requested_departments(question)
@@ -318,6 +391,8 @@ class RagService:
             results.get("metadatas", []),
             strict=False,
         ):
+            if not self._source_is_current(metadata, user):
+                continue
             source = self._source_from_metadata(
                 user, document, metadata, allowed_requested, requested
             )
@@ -339,9 +414,12 @@ class RagService:
             for path in sorted(directory.rglob("*")):
                 if path.suffix.lower() not in SUPPORTED_SUFFIXES:
                     continue
+                if not path.resolve().is_relative_to(directory.resolve()) or not path.is_file():
+                    continue
                 metadata = parse_metadata(path)
                 try:
                     document = read_document_text(path)
+                    metadata["content_hash"] = hashlib.sha256(path.read_bytes()).hexdigest()
                 except Exception:
                     document = path.name
                 source = self._source_from_metadata(
@@ -378,9 +456,24 @@ class RagService:
             department=department,
             classification=str(metadata.get("classification", "internal")),
             title=str(metadata.get("title", "")),
+            content_hash=str(metadata.get("content_hash", "")),
         )
 
     def ask(self, question: str, user: UserProfile) -> RagResponse:
+        from app.telemetry import new_request_id, record_request
+
+        identifier, timings = new_request_id(), {}
+        start = perf_counter()
+        status = "error"
+        try:
+            response = self._answer(question, user, timings)
+            status = "blocked" if response.blocked_reason else "ok"
+            return replace(response, request_id=identifier, timings=timings)
+        finally:
+            timings["total_ms"] = (perf_counter() - start) * 1000
+            record_request(self.settings, identifier, user, "rag.ask", status, timings["total_ms"], timings)
+
+    def _answer(self, question: str, user: UserProfile, timings) -> RagResponse:
         if not user.active:
             return RagResponse("Please sign in again.", [], "inactive_user", None)
         scope = check_question_scope(question)
@@ -441,7 +534,9 @@ class RagService:
                 denied_source_count=retrieval.denied_source_count,
             )
 
+        start = perf_counter()
         retrieval = self.retrieve(question, user)
+        timings["retrieval_ms"] = (perf_counter() - start) * 1000
         sources = retrieval.sources
         if not sources:
             answer = "I do not have enough authorized company information to answer that."
@@ -463,7 +558,9 @@ class RagService:
                 denied_source_count=retrieval.denied_source_count,
             )
         context = build_llm_context(question, sources)
+        start = perf_counter()
         llm_answer = generate_answer(question, context, user, self.settings)
+        timings["generation_ms"] = (perf_counter() - start) * 1000
         citations = sorted(
             {f"{source.title} (page {source.page})" for source in sources if source.page}
         )
