@@ -18,6 +18,7 @@ jobs:
       GROQ_API_KEY: ""
       DEMO_MODE: "true"
       USER_STORE_PATH: .runtime/users.json
+      DATABASE_PATH: .runtime/assistant.sqlite3
       TOKENIZERS_PARALLELISM: "false"
     steps:
       - uses: actions/checkout@v7.0.1

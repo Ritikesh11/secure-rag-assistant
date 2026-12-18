@@ -1,6 +1,6 @@
 # Secure RAG Assistant
 
-An internal document assistant built with Python, Streamlit, ChromaDB and Groq.
+An internal document assistant built with Python, Streamlit, ChromaDB, SQLite and Groq.
 Users receive answers from company-wide policies and documents their department
 can access. Northstar Analytics is a fictional company; all included records
 and documents are synthetic.
@@ -10,6 +10,10 @@ stable indexing, PDF page citations, monitoring charts and repeatable checks.
 See [Fall progress](FALL_2026_PROGRESS.md), [baseline](docs/BASELINE_2026_12_09.md)
 and the [professor demo guide](docs/PROFESSOR_DEMO.md).
 
+Portfolio development now continues independently of the submitted school work.
+The [SQLite persistence upgrade](docs/SQLITE_PERSISTENCE.md) adds transactional
+account and log storage with a non-destructive import of the existing JSON/CSVs.
+
 ## What Works
 
 - Employee, executive and admin roles. Executives read across departments and
@@ -17,6 +21,8 @@ and the [professor demo guide](docs/PROFESSOR_DEMO.md).
   files or export logs.
 - Salted PBKDF2-SHA256 passwords with 600,000 iterations, migration of legacy
   hashes after successful login, and session invalidation after resets/edits.
+- SQLite users, normalized department memberships, audit/usage/feedback tables,
+  parameterized queries, transactional account edits, and consistent backups.
 - 36 synthetic documents across company, finance, HR, marketing, engineering,
   legal and executive folders. Two PDFs preserve one-based page metadata.
 - Content-aware, stable chunk identifiers; idempotent indexing; changed and
@@ -48,7 +54,8 @@ flowchart TD
     Retrieve --> Context["PII-redacted context with citation labels"]
     Context --> Answer["Groq GPT-OSS or labeled local extractive answer"]
     Answer --> Chat["Streamlit chat, sources and PDF pages"]
-    Chat --> Logs["Usage, audit and feedback CSVs"]
+    Chat --> Logs["SQLite usage, audit and feedback tables"]
+    Login --> Accounts["SQLite users and department memberships"]
     Logs --> Dashboard["Restricted monitoring and admin exports"]
 ```
 
@@ -65,13 +72,16 @@ Tested with Python 3.13. Use a fresh virtual environment:
 python3.13 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements-dev.txt -c requirements.lock
-cp .env.example .env
+cp -n .env.example .env
 python -m app.bootstrap --index
 streamlit run streamlit_app.py
 ```
 
 The example enables **synthetic demo mode** explicitly. Defaults in code disable
-demo accounts. `.runtime/users.json` is local mutable state and ignored by Git.
+demo accounts. The default database is `.runtime/assistant.sqlite3` and is ignored
+by Git. `DATABASE_PATH` can override it; otherwise it is placed beside the legacy
+`USER_STORE_PATH`. Startup imports configured legacy files once without changing
+them. Do not overwrite an existing `.env` or reset account state when upgrading.
 First ingestion downloads the MiniLM weights; later offline runs can set
 `HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1` when the weights are cached.
 
@@ -117,11 +127,13 @@ the user's profile, departments, role or active status. The reset UI asks the
 admin to reauthenticate. Known demo passwords are not suitable for public
 deployment. Use `DEMO_MODE=false` and runtime bootstrap-admin secrets instead.
 
-To migrate an older local user store, first back it up, select a **new** target
-`USER_STORE_PATH`, then run `python -m app.bootstrap --migrate-users data/users.json`.
-The command refuses to overwrite an existing target. It removes hints; SHA-256
-records upgrade to salted PBKDF2 on their next successful login. Original files
-are retained locally and never uploaded automatically.
+To migrate existing local users and logs, stop the older application, confirm the
+JSON/CSV source paths in `.env`, then run `python -m app.migrate`. The importer
+backs up the sources, preserves password hashes/profiles/log rows, and refuses
+conflicting accounts. It does not copy plaintext password hints into SQLite.
+Subsequent writes go only to SQLite; CSVs remain available as admin exports.
+See [migration, backup and restore](docs/SQLITE_PERSISTENCE.md) before changing
+database paths. Original files are retained and never uploaded automatically.
 
 ## Documents and Citations
 
@@ -155,6 +167,12 @@ ANSWER_MODE=extractive python evals/run_chatbot_checks.py
 python evals/run_ragas.py
 python scripts/check_public_files.py
 ```
+
+The SQLite upgrade has 109 passing local tests, including migration, rollback,
+concurrency, backup/restore, and Streamlit permission/reset checks. New evaluation
+runs can be kept separate with `--output .local/evidence/sqlite/deterministic.json`
+on the regression script or `--output-dir .local/evidence/sqlite` on the original
+behavior script. The older recorded reports remain historical evidence.
 
 `run_regression.py` checks 52 cases through the app's complete `ask` path with
 real local retrieval and deterministic extractive generation. It checks answer
@@ -206,7 +224,7 @@ local volume is mounted. CSV costs are estimates, never billing receipts.
 ## Project Layout
 
 ```text
-app/          Streamlit, authentication, RBAC, ingestion, retrieval and logs
+app/          Streamlit, authentication, RBAC, ingestion, retrieval and SQLite storage
 data/sample_docs/  34 Markdown fixtures and two PDF fixtures
 evals/        52 behavior cases, four judge questions and separate results
 tests/        unit, Streamlit UI and security regression tests

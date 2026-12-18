@@ -4,7 +4,7 @@ import json
 import math
 import os
 import sqlite3
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from copy import deepcopy
 from pathlib import Path
 
@@ -12,21 +12,45 @@ SCHEMA_VERSION = 1
 APPLICATION_ID = int.from_bytes(b"SRAG", "big")
 LOG_FIELDS = {
     "usage": (
-        "timestamp", "user_email", "model", "prompt_tokens", "completion_tokens",
-        "total_cost_usd", "question", "mode", "error_code",
+        "timestamp",
+        "user_email",
+        "model",
+        "prompt_tokens",
+        "completion_tokens",
+        "total_cost_usd",
+        "question",
+        "mode",
+        "error_code",
     ),
     "audit": (
-        "timestamp", "user_email", "role", "departments", "question", "status",
-        "source_count", "denied_source_count", "blocked_reason", "sources",
+        "timestamp",
+        "user_email",
+        "role",
+        "departments",
+        "question",
+        "status",
+        "source_count",
+        "denied_source_count",
+        "blocked_reason",
+        "sources",
     ),
     "feedback": ("timestamp", "user_email", "question", "answer", "rating"),
 }
 LOG_NUMBERS = {
-    "prompt_tokens": "INTEGER", "completion_tokens": "INTEGER", "total_cost_usd": "REAL",
-    "source_count": "INTEGER", "denied_source_count": "INTEGER",
+    "prompt_tokens": "INTEGER",
+    "completion_tokens": "INTEGER",
+    "total_cost_usd": "REAL",
+    "source_count": "INTEGER",
+    "denied_source_count": "INTEGER",
 }
 USER_FIELDS = {
-    "email", "display_name", "title", "role", "active", "auth_version", "password_hash",
+    "email",
+    "display_name",
+    "title",
+    "role",
+    "active",
+    "auth_version",
+    "password_hash",
     "departments",
 }
 UNSAFE_USER_FIELDS = {"password_hint", "password", "plain_password", "demo_password"}
@@ -61,9 +85,13 @@ def normalize_user(key: str, record: dict) -> dict:
         raise ValueError("A stored password hash is required.")
     result = {k: v for k, v in record.items() if k not in UNSAFE_USER_FIELDS}
     result.update(
-        email=email, role=role, departments=list(dict.fromkeys(departments)),
-        display_name=str(record.get("display_name", "")), title=str(record.get("title", "")),
-        active=record.get("active", True), auth_version=version,
+        email=email,
+        role=role,
+        departments=list(dict.fromkeys(departments)),
+        display_name=str(record.get("display_name", "")),
+        title=str(record.get("title", "")),
+        active=record.get("active", True),
+        auth_version=version,
     )
     return result
 
@@ -102,9 +130,13 @@ class SQLiteStore:
         app_id = connection.execute("PRAGMA application_id").fetchone()[0]
         if version == SCHEMA_VERSION and app_id == APPLICATION_ID:
             return
-        if version or app_id or connection.execute(
-            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
-        ).fetchone():
+        if (
+            version
+            or app_id
+            or connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+            ).fetchone()
+        ):
             raise ValueError("Unsupported or unrelated SQLite database; no data was changed.")
         # DDL is transactional too; avoid executescript's implicit commit.
         connection.execute("ROLLBACK")
@@ -166,12 +198,22 @@ class SQLiteStore:
 
     def users_initialized(self):
         with self.connection() as connection:
-            return bool(connection.execute(
-                "SELECT 1 FROM app_metadata WHERE key = 'users_initialized'"
-            ).fetchone())
+            return bool(
+                connection.execute(
+                    "SELECT 1 FROM app_metadata WHERE key = 'users_initialized'"
+                ).fetchone()
+            )
 
     def _write_user(self, connection, record):
-        columns = ("email", "display_name", "title", "role", "active", "auth_version", "password_hash")
+        columns = (
+            "email",
+            "display_name",
+            "title",
+            "role",
+            "active",
+            "auth_version",
+            "password_hash",
+        )
         extras = {k: v for k, v in record.items() if k not in USER_FIELDS}
         connection.execute(
             """INSERT INTO users(email, display_name, title, role, active, auth_version,
@@ -185,7 +227,10 @@ class SQLiteStore:
         connection.execute("DELETE FROM user_departments WHERE user_email = ?", (record["email"],))
         connection.executemany(
             "INSERT INTO user_departments(user_email, department, position) VALUES (?, ?, ?)",
-            [(record["email"], department, position) for position, department in enumerate(record["departments"])],
+            [
+                (record["email"], department, position)
+                for position, department in enumerate(record["departments"])
+            ],
         )
 
     def _sync_users(self, connection, records, before):
@@ -216,17 +261,22 @@ class SQLiteStore:
 
     def seed_users(self, records):
         with self.connection(write=True) as connection:
-            if connection.execute("SELECT 1 FROM app_metadata WHERE key='users_initialized'").fetchone():
+            if connection.execute(
+                "SELECT 1 FROM app_metadata WHERE key='users_initialized'"
+            ).fetchone():
                 return False
             self._sync_users(connection, records, {})
             return True
 
     def upgrade_password_hash(self, email, expected_hash, new_hash):
         with self.connection(write=True) as connection:
-            return connection.execute(
-                "UPDATE users SET password_hash = ? WHERE email = ? AND password_hash = ? AND active = 1",
-                (new_hash, email, expected_hash),
-            ).rowcount == 1
+            return (
+                connection.execute(
+                    "UPDATE users SET password_hash = ? WHERE email = ? AND password_hash = ? AND active = 1",
+                    (new_hash, email, expected_hash),
+                ).rowcount
+                == 1
+            )
 
     def _insert_log(self, connection, kind, row, *, import_id=None, legacy_row=None):
         fields = LOG_FIELDS[kind]
@@ -247,7 +297,8 @@ class SQLiteStore:
         placeholders = ", ".join("?" for _ in range(len(fields) + 3))
         connection.execute(
             f"INSERT INTO {kind}_events ({', '.join(fields)}, payload_json, import_id, legacy_row) VALUES ({placeholders})",
-            values + [json.dumps(payload, ensure_ascii=True, allow_nan=False), import_id, legacy_row],
+            values
+            + [json.dumps(payload, ensure_ascii=True, allow_nan=False), import_id, legacy_row],
         )
 
     def append_log(self, kind, row):
@@ -267,18 +318,30 @@ class SQLiteStore:
                     f"SELECT payload_json FROM {kind}_events ORDER BY id DESC LIMIT ?", (limit,)
                 ).fetchall()[::-1]
             else:
-                rows = connection.execute(f"SELECT payload_json FROM {kind}_events ORDER BY id").fetchall()
+                rows = connection.execute(
+                    f"SELECT payload_json FROM {kind}_events ORDER BY id"
+                ).fetchall()
             return [json.loads(row[0]) for row in rows]
 
     def counts(self):
         with self.connection() as connection:
-            return {name: connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
-                    for name, table in [("users", "users")] + [(kind, f"{kind}_events") for kind in LOG_FIELDS]}
+            return {
+                name: connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+                for name, table in [("users", "users")]
+                + [(kind, f"{kind}_events") for kind in LOG_FIELDS]
+            }
 
     def backup(self, destination):
         destination = Path(destination)
         destination.parent.mkdir(parents=True, exist_ok=True)
         descriptor = os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         os.close(descriptor)
-        with sqlite3.connect(self.path) as source, sqlite3.connect(destination) as target:
-            source.backup(target)
+        try:
+            with (
+                closing(sqlite3.connect(self.path)) as source,
+                closing(sqlite3.connect(destination)) as target,
+            ):
+                source.backup(target)
+        except BaseException:
+            destination.unlink(missing_ok=True)
+            raise

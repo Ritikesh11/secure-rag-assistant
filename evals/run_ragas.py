@@ -72,8 +72,7 @@ def main():
     settings = get_settings().model_copy(
         update={
             "answer_mode": "live",
-            "audit_log_path": ROOT / ".local/evidence/judge-audit.csv",
-            "usage_log_path": ROOT / ".local/evidence/judge-usage.csv",
+            "database_path": ROOT / ".local/evidence/judge.sqlite3",
         }
     )
     report["model"] = settings.groq_model

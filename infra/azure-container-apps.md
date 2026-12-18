@@ -34,6 +34,11 @@ uploads, logs and the generated Chroma index. A restart of the same container
 keeps its writable layer; recreation does not. The original 36 fixtures remain
 in the image and are reindexed on startup.
 
+The portfolio SQLite upgrade stores users and operational events in
+`/data/assistant.sqlite3`. Existing `/data/users.json` and `/data/logs/*.csv` are
+one-time import sources, not live mirrors. Keep the entire old `/data` before
+upgrading an image, and see [SQLite migration and backups](../docs/SQLITE_PERSISTENCE.md).
+
 ## Azure gate
 
 The old Azure Container Registry Basic commands were removed because that SKU
@@ -84,7 +89,7 @@ applying it. No cloud validation is claimed without an account.
 ## Ephemeral cloud storage
 
 Container Apps replicas can be replaced or scaled away. ChromaDB, uploaded files,
-user edits, resets and CSV logs on `/data` are then lost. The bootstrap secret
+and the SQLite users/events database on unpersisted `/data` are then lost. The bootstrap secret
 would recreate the initial admin when the store is lost. This is acceptable only
 for a disposable synthetic demo. Export logs and retain source documents outside
 the app before disposal. This phase deliberately does not add paid persistence.

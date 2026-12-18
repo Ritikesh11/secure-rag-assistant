@@ -16,6 +16,7 @@ from app.demo import DEMO_PASSWORDS
 from app.ingest import get_collection, ingest, source_key
 from app.rag import RagService
 from app.rbac import DEMO_USERS
+from app.storage import SQLiteStore
 
 
 def main():
@@ -55,6 +56,12 @@ def main():
     assert "two finance managers" in finance.answer and "page 2" in finance.answer
     denied = service.ask("Who approves finance emergency vendor payments?", maya)
     assert not denied.sources
+    store = SQLiteStore(settings.db_path)
+    assert store.counts() == {"users": 7, "usage": 2, "audit": 3, "feedback": 0}
+    assert not settings.user_store_path.exists()
+    assert not settings.usage_log_path.exists() and not settings.audit_log_path.exists()
+    with store.connection() as connection:
+        assert connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
     upload = io.BytesIO(b"# Container upload\nThe marketing sandbox launch code is SUNRISE.")
     upload.name = "container-upload.md"
     with tempfile.TemporaryDirectory() as temporary:
@@ -94,6 +101,8 @@ def main():
                 "denied_access": "passed",
                 "upload_index_and_duplicate_detection": "passed",
                 "mode": company.usage.mode,
+                "sqlite_persistence": "passed",
+                "sqlite_counts": store.counts(),
             },
             indent=2,
         )

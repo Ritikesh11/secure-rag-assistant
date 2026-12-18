@@ -129,6 +129,11 @@ def records_to_profiles(records: dict[str, dict]) -> dict[str, UserProfile]:
 
 
 def load_user_records(path: Path | None = None) -> dict[str, dict]:
+    # JSON support is retained for explicit legacy import tools, not runtime writes.
+    if path is not None and path.suffix.lower() != ".json":
+        from app.storage import SQLiteStore
+
+        return SQLiteStore(path).load_users()
     if path and path.exists():
         return json.loads(path.read_text(encoding="utf-8"))
     return (
@@ -139,6 +144,11 @@ def load_user_records(path: Path | None = None) -> dict[str, dict]:
 
 
 def save_user_records(path: Path, records: dict[str, dict]) -> None:
+    if path.suffix.lower() != ".json":
+        from app.storage import SQLiteStore
+
+        SQLiteStore(path).replace_users(records)
+        return
     path.parent.mkdir(parents=True, exist_ok=True)
     sanitized = {
         key: {k: v for k, v in value.items() if k != "password_hint"}

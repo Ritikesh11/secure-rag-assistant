@@ -2,12 +2,13 @@ import os
 from app.bootstrap import initialize_users
 from app.config import get_settings
 from app.ingest import ingest
+from app.storage import SQLiteStore
 
 
 def main():
     settings = get_settings()
     initialize_users(settings)
-    if not settings.user_store_path.exists():
+    if not SQLiteStore(settings.db_path).load_users():
         raise SystemExit(
             "No users configured. Enable DEMO_MODE only for a synthetic local demo, or bootstrap an administrator."
         )

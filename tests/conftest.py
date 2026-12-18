@@ -11,13 +11,14 @@ def isolated_runtime(tmp_path, monkeypatch):
         answer_mode="extractive",
         demo_mode=True,
         user_store_path=tmp_path / "users.json",
+        database_path=tmp_path / "assistant.sqlite3",
         chroma_dir=tmp_path / "chroma",
         usage_log_path=tmp_path / "usage.csv",
         audit_log_path=tmp_path / "audit.csv",
         feedback_log_path=tmp_path / "feedback.csv",
         upload_dir=tmp_path / "uploads",
     )
-    save_user_records(settings.user_store_path, DEFAULT_USER_RECORDS)
+    save_user_records(settings.db_path, DEFAULT_USER_RECORDS)
     monkeypatch.setattr("app.auth.get_settings", lambda: settings)
     monkeypatch.setattr("app.main.get_settings", lambda: settings)
     yield settings

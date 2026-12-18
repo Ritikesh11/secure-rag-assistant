@@ -21,11 +21,13 @@ def main():
         if (
             name in BANNED
             or any(
-                part in {".venv", ".local", ".runtime", "chroma_db", "logs", "__pycache__"}
+                part in {".venv", ".local", ".runtime", "chroma_db", "logs", "__pycache__", "legacy-backups"}
                 for part in Path(name).parts
             )
             or "resume_updated" in name
             or "termination_project_progress_report" in name
+            or Path(name).suffix.lower() in {".sqlite", ".sqlite3", ".db"}
+            or name.endswith(("-journal", "-wal", "-shm"))
         ):
             problems.append((name, "private/generated path"))
             continue

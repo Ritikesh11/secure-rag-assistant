@@ -7,6 +7,7 @@ import io
 import json
 import os
 import tempfile
+import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -44,17 +45,26 @@ def _parse(kind, raw):
 
 def migrate_legacy(settings, *, verify_existing=False):
     store = SQLiteStore(settings.db_path)
-    sources = {"users": settings.user_store_path, **{kind: getattr(settings, f"{kind}_log_path") for kind in LOG_FIELDS}}
+    sources = {
+        "users": settings.user_store_path,
+        **{kind: getattr(settings, f"{kind}_log_path") for kind in LOG_FIELDS},
+    }
     pending, imported = [], {}
     with store.connection() as connection:
         for kind, path in sources.items():
             path = Path(path).resolve()
             previous = connection.execute(
-                "SELECT * FROM legacy_imports WHERE kind = ? AND source = ?", (kind, str(path))
+                "SELECT * FROM legacy_imports WHERE kind = ? ORDER BY id LIMIT 1", (kind,)
             ).fetchone()
             if previous:
-                if verify_existing and path.exists() and hashlib.sha256(path.read_bytes()).hexdigest() != previous["sha256"]:
-                    raise ValueError(f"Legacy {kind} source changed after import; automatic reimport refused.")
+                if (
+                    verify_existing
+                    and path.exists()
+                    and hashlib.sha256(path.read_bytes()).hexdigest() != previous["sha256"]
+                ):
+                    raise ValueError(
+                        f"Legacy {kind} source changed after import; automatic reimport refused."
+                    )
                 continue
             if not path.exists():
                 continue
@@ -74,37 +84,61 @@ def migrate_legacy(settings, *, verify_existing=False):
 
     with store.connection(write=True) as connection:
         for kind, path, raw, records in pending:
-            if connection.execute("SELECT 1 FROM legacy_imports WHERE kind=? AND source=?", (kind, str(path))).fetchone():
+            if connection.execute("SELECT 1 FROM legacy_imports WHERE kind=?", (kind,)).fetchone():
                 continue
             digest = hashlib.sha256(raw).hexdigest()
             if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
-                raise ValueError("Legacy files changed during migration; retry after stopping old writers.")
+                raise ValueError(
+                    "Legacy files changed during migration; retry after stopping old writers."
+                )
             if kind == "users":
                 before = store._load_users(connection)
-                if any(email in before and before[email] != record for email, record in records.items()):
-                    raise ValueError("Existing SQLite users conflict with legacy users; nothing was overwritten.")
+                if any(
+                    email in before and before[email] != record for email, record in records.items()
+                ):
+                    raise ValueError(
+                        "Existing SQLite users conflict with legacy users; nothing was overwritten."
+                    )
                 store._sync_users(connection, {**before, **records}, before)
             cursor = connection.execute(
                 "INSERT INTO legacy_imports(kind, source, sha256, row_count, imported_at, backup_path) VALUES (?, ?, ?, ?, ?, ?)",
-                (kind, str(path), digest, len(records), datetime.now(UTC).isoformat(), str(directory / f"{kind}{path.suffix}")),
+                (
+                    kind,
+                    str(path),
+                    digest,
+                    len(records),
+                    datetime.now(UTC).isoformat(),
+                    str(directory / f"{kind}{path.suffix}"),
+                ),
             )
             if kind != "users":
                 for number, row in enumerate(records, 1):
-                    store._insert_log(connection, kind, row, import_id=cursor.lastrowid, legacy_row=number)
+                    store._insert_log(
+                        connection, kind, row, import_id=cursor.lastrowid, legacy_row=number
+                    )
             imported[kind] = len(records)
     return imported
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--backup-db", type=Path, help="Create a consistent SQLite backup; refuse to overwrite.")
+    parser.add_argument(
+        "--backup-db", type=Path, help="Create a consistent SQLite backup; refuse to overwrite."
+    )
     args = parser.parse_args()
     settings = get_settings()
-    result = migrate_legacy(settings, verify_existing=True)
-    store = SQLiteStore(settings.db_path)
-    if args.backup_db:
-        store.backup(args.backup_db)
-    print(json.dumps({"database": str(settings.db_path), "imported": result, "counts": store.counts()}))
+    try:
+        result = migrate_legacy(settings, verify_existing=True)
+        store = SQLiteStore(settings.db_path)
+        if args.backup_db:
+            store.backup(args.backup_db)
+    except (ValueError, OSError, sqlite3.Error) as exc:
+        parser.exit(2, f"Storage migration stopped: {exc}\n")
+    print(
+        json.dumps(
+            {"database": str(settings.db_path), "imported": result, "counts": store.counts()}
+        )
+    )
 
 
 if __name__ == "__main__":

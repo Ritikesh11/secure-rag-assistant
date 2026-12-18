@@ -1,6 +1,7 @@
 """Offline, deterministic behavior and retrieval checks; no claim of semantic Ragas scores."""
 
 import json
+import argparse
 import sys
 from datetime import datetime, UTC
 from dataclasses import asdict
@@ -49,12 +50,14 @@ def evaluate_case(case, response, user):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, default=ROOT / "evals/results/deterministic.json")
+    args = parser.parse_args()
     settings = get_settings().model_copy(
         update={
             "answer_mode": "extractive",
             "groq_api_key": None,
-            "audit_log_path": ROOT / ".local/evidence/eval-audit.csv",
-            "usage_log_path": ROOT / ".local/evidence/eval-usage.csv",
+            "database_path": ROOT / ".local/evidence/eval.sqlite3",
         }
     )
     service = RagService(settings)
@@ -95,9 +98,8 @@ def main():
         "by_category": groups,
         "cases": rows,
     }
-    output = ROOT / "evals/results"
-    output.mkdir(exist_ok=True)
-    (output / "deterministic.json").write_text(json.dumps(report, indent=2) + "\n")
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(report, indent=2) + "\n")
     print(f"Deterministic evaluation: {passed}/{len(rows)}. This is not an LLM-judge evaluation.")
     return 0 if passed == len(rows) else 1
 

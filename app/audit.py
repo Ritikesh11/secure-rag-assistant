@@ -1,10 +1,10 @@
-import csv
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
 from app.rbac import UserProfile
 from app.guardrails import redact_pii
+from app.storage import SQLiteStore
 
 
 @dataclass(frozen=True)
@@ -29,20 +29,8 @@ class FeedbackEvent:
 
 
 def append_audit_event(path: Path, event: AuditEvent) -> None:
-    _append_row(
-        path,
-        [
-            "timestamp",
-            "user_email",
-            "role",
-            "departments",
-            "question",
-            "status",
-            "source_count",
-            "denied_source_count",
-            "blocked_reason",
-            "sources",
-        ],
+    SQLiteStore(path).append_log(
+        "audit",
         {
             "timestamp": datetime.now(UTC).isoformat(),
             "user_email": event.user_email,
@@ -59,9 +47,8 @@ def append_audit_event(path: Path, event: AuditEvent) -> None:
 
 
 def append_feedback_event(path: Path, event: FeedbackEvent) -> None:
-    _append_row(
-        path,
-        ["timestamp", "user_email", "question", "answer", "rating"],
+    SQLiteStore(path).append_log(
+        "feedback",
         {
             "timestamp": datetime.now(UTC).isoformat(),
             "user_email": event.user_email,
@@ -92,13 +79,3 @@ def make_audit_event(
         blocked_reason=blocked_reason,
         sources="; ".join(sources or []),
     )
-
-
-def _append_row(path: Path, fieldnames: list[str], row: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    exists = path.exists()
-    with path.open("a", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=fieldnames)
-        if not exists:
-            writer.writeheader()
-        writer.writerow(row)

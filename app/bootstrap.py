@@ -4,14 +4,15 @@ import argparse
 from pathlib import Path
 
 from app.config import get_settings
-from app.rbac import DEFAULT_USER_RECORDS, load_user_records, save_user_records
+from app.rbac import DEFAULT_USER_RECORDS
+from app.migrate import migrate_legacy
+from app.storage import SQLiteStore
 
 
 def initialize_users(settings) -> None:
-    if settings.user_store_path.exists():
-        # Remove legacy hints without changing profiles, passwords or roles.
-        records = load_user_records(settings.user_store_path)
-        save_user_records(settings.user_store_path, records)
+    migrate_legacy(settings)
+    store = SQLiteStore(settings.db_path)
+    if store.users_initialized():
         return
     if settings.demo_mode:
         from app.auth import hash_password
@@ -20,7 +21,7 @@ def initialize_users(settings) -> None:
         records = {email: dict(record) for email, record in DEFAULT_USER_RECORDS.items()}
         for email, record in records.items():
             record["password_hash"] = hash_password(DEMO_PASSWORDS[email])
-        save_user_records(settings.user_store_path, records)
+        store.seed_users(records)
     elif settings.bootstrap_admin_email and settings.bootstrap_admin_password:
         from app.auth import hash_password, validate_password
 
@@ -28,8 +29,7 @@ def initialize_users(settings) -> None:
         email = settings.bootstrap_admin_email.strip().lower()
         if "@" not in email:
             raise ValueError("Set a valid BOOTSTRAP_ADMIN_EMAIL.")
-        save_user_records(
-            settings.user_store_path,
+        store.seed_users(
             {
                 email: {
                     "email": email,
@@ -52,9 +52,11 @@ def main() -> None:
     args = parser.parse_args()
     settings = get_settings()
     if args.migrate_users:
-        if settings.user_store_path.exists():
+        if SQLiteStore(settings.db_path).users_initialized():
             raise SystemExit("Target user store exists; migration refused to overwrite it.")
-        save_user_records(settings.user_store_path, load_user_records(args.migrate_users))
+        settings = settings.model_copy(
+            update={"user_store_path": args.migrate_users, "database_path": settings.db_path}
+        )
     initialize_users(settings)
     if args.index:
         from app.ingest import ingest

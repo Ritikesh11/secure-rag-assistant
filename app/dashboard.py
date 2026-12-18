@@ -2,9 +2,11 @@ import csv
 import io
 from datetime import datetime, UTC
 from pathlib import Path
+from app.storage import SQLiteStore
 
 
 def read_csv_rows(path: Path, limit: int | None = 50) -> list[dict[str, str]]:
+    """Legacy CSV reader for offline tools. Runtime monitoring reads SQLite."""
     if not path.exists():
         return []
     with path.open(newline="", encoding="utf-8") as handle:
@@ -79,14 +81,19 @@ def today_estimated_cost(usage_rows, now=None, timezone="America/New_York") -> f
     return total_cost(selected)
 
 
-def export_log_csv(path: Path, actor) -> bytes:
+def read_log_rows(database_path: Path, kind: str, limit: int | None = 50):
+    return SQLiteStore(database_path).read_logs(kind, limit)
+
+
+def export_log_csv(path: Path, actor, kind: str | None = None) -> bytes:
     if not actor.can_manage_users:
         raise PermissionError("Administrator access required.")
-    rows = read_csv_rows(path, limit=None)
+    rows = read_log_rows(path, kind, limit=None) if kind else read_csv_rows(path, limit=None)
     if not rows:
         return b""
     output = io.StringIO()
-    writer = csv.DictWriter(output, fieldnames=list(rows[0]))
+    fields = list(dict.fromkeys(key for row in rows for key in row))
+    writer = csv.DictWriter(output, fieldnames=fields)
     writer.writeheader()
     # Prevent spreadsheet formula execution when admins open exported user text.
     for row in rows:

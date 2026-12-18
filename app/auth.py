@@ -4,7 +4,8 @@ import secrets
 from dataclasses import dataclass
 
 from app.config import get_settings
-from app.rbac import UserProfile, load_user_records, records_to_profiles, save_user_records
+from app.rbac import UserProfile, load_user_records, records_to_profiles
+from app.storage import SQLiteStore
 
 ITERATIONS = 600_000
 
@@ -45,7 +46,12 @@ def validate_password(password: str) -> None:
 
 def authenticate(email: str, password: str) -> UserProfile | None:
     settings = get_settings()
-    records = load_user_records(settings.user_store_path)
+    store = SQLiteStore(settings.db_path)
+    if not store.users_initialized():
+        from app.migrate import migrate_legacy
+
+        migrate_legacy(settings)
+    records = store.load_users()
     key = email.strip().lower()
     record = records.get(key)
     if not record or not record.get("active", True):
@@ -53,9 +59,9 @@ def authenticate(email: str, password: str) -> UserProfile | None:
     encoded = str(record.get("password_hash", ""))
     if not verify_password(password, encoded):
         return None
-    if not encoded.startswith("pbkdf2_sha256$") or "password_hint" in record:
-        record["password_hash"] = hash_password(password)
-        save_user_records(settings.user_store_path, records)
+    if not encoded.startswith("pbkdf2_sha256$"):
+        if not store.upgrade_password_hash(key, encoded, hash_password(password)):
+            return None
     return records_to_profiles(records).get(key)
 
 
@@ -68,7 +74,5 @@ def list_demo_credentials() -> list[DemoCredential]:
 
 
 def get_user_by_email(email: str) -> UserProfile | None:
-    user = records_to_profiles(load_user_records(get_settings().user_store_path)).get(
-        email.strip().lower()
-    )
+    user = records_to_profiles(load_user_records(get_settings().db_path)).get(email.strip().lower())
     return user if user and user.active else None

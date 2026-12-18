@@ -1,6 +1,7 @@
 from streamlit.testing.v1 import AppTest
 import pytest
 from app.rbac import DEMO_USERS
+from app.storage import SQLiteStore
 
 
 def app_for(user, monkeypatch, view="Chat"):
@@ -62,22 +63,25 @@ def test_feedback_survives_rerun(isolated_runtime, monkeypatch):
     app.run()
     app.get("feedback")[0].set_value(1).run()
     assert not app.exception
-    assert "helpful" in isolated_runtime.feedback_log_path.read_text()
+    store = SQLiteStore(isolated_runtime.db_path)
+    assert store.read_logs("feedback")[0]["rating"] == "helpful"
     assert app.get("feedback")[0].disabled
-    before = isolated_runtime.feedback_log_path.read_bytes()
+    before = store.read_logs("feedback")
     app.run()
-    assert isolated_runtime.feedback_log_path.read_bytes() == before
+    assert store.read_logs("feedback") == before
 
 
 def test_new_chat_preserves_login_and_logs(isolated_runtime, monkeypatch):
     app = app_for(DEMO_USERS["maya.marketing@northstar.local"], monkeypatch)
     app.session_state["messages"] = [{"role": "user", "content": "old message"}]
-    isolated_runtime.audit_log_path.write_text("existing audit\n")
+    store = SQLiteStore(isolated_runtime.db_path)
+    store.append_log("audit", {"timestamp": "2026-12-09", "question": "existing audit"})
+    before = store.read_logs("audit")
     app.run().button(key="new_chat").click().run()
     assert not app.exception
     assert app.session_state["messages"] == []
     assert app.session_state["user_email"] == "maya.marketing@northstar.local"
-    assert isolated_runtime.audit_log_path.read_text() == "existing audit\n"
+    assert store.read_logs("audit") == before
 
 
 def test_new_chat_returns_from_documents_to_chat(monkeypatch):
@@ -153,7 +157,7 @@ def test_reset_form_requires_reauthentication_and_preserves_profile(
 
     app = app_for(DEMO_USERS["arjun.admin@northstar.local"], monkeypatch, "Admin")
     email = "maya.marketing@northstar.local"
-    before = load_user_records(isolated_runtime.user_store_path)[email].copy()
+    before = load_user_records(isolated_runtime.db_path)[email].copy()
     app.selectbox(key="reset_email").select(email)
     fields = {
         "Your current administrator password": admin_password,
@@ -165,7 +169,7 @@ def test_reset_form_requires_reauthentication_and_preserves_profile(
             widget.input(fields[widget.label])
     next(button for button in app.button if button.label == "Reset password").click().run()
     assert not app.exception
-    after = load_user_records(isolated_runtime.user_store_path)[email]
+    after = load_user_records(isolated_runtime.db_path)[email]
     for field in ["role", "departments", "display_name", "title", "active"]:
         assert before[field] == after[field]
     if success:

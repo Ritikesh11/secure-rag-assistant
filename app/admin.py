@@ -1,10 +1,12 @@
 import re
 import hashlib
 import io
+from contextlib import contextmanager
 from pathlib import Path
 
 from app.auth import hash_password, validate_password
-from app.rbac import UserProfile, KNOWN_DEPARTMENTS, load_user_records, save_user_records
+from app.rbac import UserProfile, KNOWN_DEPARTMENTS
+from app.storage import SQLiteStore
 
 
 ALLOWED_UPLOAD_SUFFIXES = {".md", ".pdf", ".txt"}
@@ -23,6 +25,21 @@ def parse_departments(value: str) -> list[str]:
     return [item.strip().lower() for item in value.split(",") if item.strip()]
 
 
+@contextmanager
+def _edit_users(store_path: Path, actor: UserProfile):
+    require_admin(actor)
+    with SQLiteStore(store_path).edit_users() as records:
+        current = records.get(actor.email)
+        if (
+            not current
+            or current.get("role") != "admin"
+            or not current.get("active", True)
+            or current.get("auth_version", 0) != actor.auth_version
+        ):
+            raise PermissionError("Administrator session expired. Sign in again.")
+        yield records
+
+
 def upsert_user(
     store_path: Path,
     email: str,
@@ -36,10 +53,7 @@ def upsert_user(
     actor: UserProfile,
 ) -> None:
     require_admin(actor)
-    records = load_user_records(store_path)
     normalized_email = normalize_email(email)
-    existing = records.get(normalized_email, {})
-    password_hash = existing.get("password_hash")
     if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", normalized_email):
         raise ValueError("Enter a valid email address.")
     if role not in {"employee", "admin", "executive"}:
@@ -48,55 +62,63 @@ def upsert_user(
         raise ValueError("Choose valid departments.")
     if role == "employee" and "all" in departments:
         raise ValueError("Employees must have specific departments.")
-    if existing.get("role") == "admin" and (not active or role != "admin"):
-        if sum(r.get("role") == "admin" and r.get("active", True) for r in records.values()) <= 1:
-            raise ValueError("Keep at least one active administrator.")
-
+    replacement_hash = None
     if password:
         validate_password(password)
-        password_hash = hash_password(password)
-
-    if not password_hash:
-        raise ValueError("Password is required for new users.")
-
-    records[normalized_email] = {
-        "email": normalized_email,
-        "display_name": display_name.strip() or normalized_email,
-        "title": title.strip(),
-        "role": role.strip().lower(),
-        "departments": departments,
-        "active": active,
-        "password_hash": password_hash,
-        "auth_version": int(existing.get("auth_version", 0)) + int(bool(existing)),
-    }
-    save_user_records(store_path, records)
+        replacement_hash = hash_password(password)
+    with _edit_users(store_path, actor) as records:
+        existing = records.get(normalized_email, {})
+        password_hash = replacement_hash or existing.get("password_hash")
+        if existing.get("role") == "admin" and (not active or role != "admin"):
+            if (
+                sum(r.get("role") == "admin" and r.get("active", True) for r in records.values())
+                <= 1
+            ):
+                raise ValueError("Keep at least one active administrator.")
+        if not password_hash:
+            raise ValueError("Password is required for new users.")
+        records[normalized_email] = {
+            **existing,
+            "email": normalized_email,
+            "display_name": display_name.strip() or normalized_email,
+            "title": title.strip(),
+            "role": role.strip().lower(),
+            "departments": departments,
+            "active": active,
+            "password_hash": password_hash,
+            "auth_version": int(existing.get("auth_version", 0)) + int(bool(existing)),
+        }
 
 
 def deactivate_user(store_path: Path, email: str, *, actor: UserProfile) -> None:
-    require_admin(actor)
-    records = load_user_records(store_path)
     normalized_email = normalize_email(email)
-    if normalized_email in records:
-        if (
-            records[normalized_email].get("role") == "admin"
-            and sum(r.get("role") == "admin" and r.get("active", True) for r in records.values())
-            <= 1
-        ):
-            raise ValueError("Keep at least one active administrator.")
-        records[normalized_email]["active"] = False
-        save_user_records(store_path, records)
+    with _edit_users(store_path, actor) as records:
+        if normalized_email in records:
+            if (
+                records[normalized_email].get("role") == "admin"
+                and records[normalized_email].get("active", True)
+                and sum(
+                    r.get("role") == "admin" and r.get("active", True) for r in records.values()
+                )
+                <= 1
+            ):
+                raise ValueError("Keep at least one active administrator.")
+            records[normalized_email]["active"] = False
+            records[normalized_email]["auth_version"] = (
+                int(records[normalized_email].get("auth_version", 0)) + 1
+            )
 
 
 def reset_password(store_path: Path, email: str, new_password: str, *, actor: UserProfile) -> None:
     require_admin(actor)
     validate_password(new_password)
-    records = load_user_records(store_path)
     key = normalize_email(email)
-    if key not in records:
-        raise ValueError("User not found.")
-    records[key]["password_hash"] = hash_password(new_password)
-    records[key]["auth_version"] = int(records[key].get("auth_version", 0)) + 1
-    save_user_records(store_path, records)
+    replacement_hash = hash_password(new_password)
+    with _edit_users(store_path, actor) as records:
+        if key not in records:
+            raise ValueError("User not found.")
+        records[key]["password_hash"] = replacement_hash
+        records[key]["auth_version"] = int(records[key].get("auth_version", 0)) + 1
 
 
 def save_uploaded_document(

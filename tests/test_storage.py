@@ -17,10 +17,15 @@ from app.storage import APPLICATION_ID, SCHEMA_VERSION, SQLiteStore
 
 @pytest.fixture
 def legacy(tmp_path):
+    tmp_path = tmp_path / "legacy"
+    tmp_path.mkdir()
     return Settings(
-        _env_file=None, database_path=tmp_path / "assistant.sqlite3",
-        user_store_path=tmp_path / "users.json", usage_log_path=tmp_path / "usage.csv",
-        audit_log_path=tmp_path / "audit.csv", feedback_log_path=tmp_path / "feedback.csv",
+        _env_file=None,
+        database_path=tmp_path / "assistant.sqlite3",
+        user_store_path=tmp_path / "users.json",
+        usage_log_path=tmp_path / "usage.csv",
+        audit_log_path=tmp_path / "audit.csv",
+        feedback_log_path=tmp_path / "feedback.csv",
         groq_api_key=None,
     )
 
@@ -54,12 +59,30 @@ def test_migration_preserves_users_and_log_cells_is_idempotent(legacy):
     records[email].update(active=False, auth_version=8, title="Changed title", preference="compact")
     records[email]["password_hint"] = "should-not-be-in-sqlite"
     legacy.user_store_path.write_text(json.dumps(records))
-    usage = {"timestamp": "2026-12-09T18:00:00Z", "user_email": email, "prompt_tokens": "0010",
-             "completion_tokens": "20", "total_cost_usd": "0.0000100", "question": "Line one\nLine two", "custom": "kept"}
+    usage = {
+        "timestamp": "2026-12-09T18:00:00Z",
+        "user_email": email,
+        "prompt_tokens": "0010",
+        "completion_tokens": "20",
+        "total_cost_usd": "0.0000100",
+        "question": "Line one\nLine two",
+        "custom": "kept",
+    }
     write_csv(legacy.usage_log_path, [usage, usage])
-    write_csv(legacy.audit_log_path, [{"timestamp": "not-a-date", "question": "=FORMULA", "source_count": "unknown"}])
-    write_csv(legacy.feedback_log_path, [{"timestamp": "2026-12-09", "rating": "helpful", "answer": "Answer"}])
-    paths = [legacy.user_store_path, legacy.usage_log_path, legacy.audit_log_path, legacy.feedback_log_path]
+    write_csv(
+        legacy.audit_log_path,
+        [{"timestamp": "not-a-date", "question": "=FORMULA", "source_count": "unknown"}],
+    )
+    write_csv(
+        legacy.feedback_log_path,
+        [{"timestamp": "2026-12-09", "rating": "helpful", "answer": "Answer"}],
+    )
+    paths = [
+        legacy.user_store_path,
+        legacy.usage_log_path,
+        legacy.audit_log_path,
+        legacy.feedback_log_path,
+    ]
     before = {p: p.read_bytes() for p in paths}
     assert migrate_legacy(legacy) == {"users": 7, "usage": 2, "audit": 1, "feedback": 1}
     store = SQLiteStore(legacy.db_path)
@@ -76,11 +99,13 @@ def test_migration_preserves_users_and_log_cells_is_idempotent(legacy):
     assert migrate_legacy(legacy, verify_existing=True) == {}
     assert {p: p.read_bytes() for p in paths} == before
     with store.connection() as connection:
-        backups = connection.execute("SELECT source, backup_path, sha256 FROM legacy_imports").fetchall()
+        backups = connection.execute(
+            "SELECT source, backup_path, sha256 FROM legacy_imports"
+        ).fetchall()
     assert len(backups) == 4
     for entry in backups:
         saved = Path(entry["backup_path"])
-        assert saved.read_bytes() == before[Path(entry["source"]) ]
+        assert saved.read_bytes() == before[Path(entry["source"])]
         assert saved.stat().st_mode & 0o777 == 0o600
         assert hashlib.sha256(saved.read_bytes()).hexdigest() == entry["sha256"]
 
@@ -122,7 +147,12 @@ def test_import_transaction_rolls_back_after_database_error(legacy, monkeypatch)
     monkeypatch.setattr(SQLiteStore, "_insert_log", fail)
     with pytest.raises(sqlite3.OperationalError):
         migrate_legacy(legacy)
-    assert SQLiteStore(legacy.db_path).counts() == {"users": 0, "usage": 0, "audit": 0, "feedback": 0}
+    assert SQLiteStore(legacy.db_path).counts() == {
+        "users": 0,
+        "usage": 0,
+        "audit": 0,
+        "feedback": 0,
+    }
 
 
 def test_changed_legacy_source_not_silently_reimported(legacy):
@@ -133,6 +163,25 @@ def test_changed_legacy_source_not_silently_reimported(legacy):
         migrate_legacy(legacy, verify_existing=True)
     assert migrate_legacy(legacy) == {}
     assert SQLiteStore(legacy.db_path).read_logs("audit")[0]["question"] == "first"
+
+
+def test_relocated_legacy_sources_do_not_duplicate_logs_or_restore_old_profiles(legacy):
+    legacy.user_store_path.write_text(json.dumps(DEFAULT_USER_RECORDS))
+    write_csv(legacy.usage_log_path, [{"timestamp": "2026-12-09", "prompt_tokens": "1"}] * 2)
+    migrate_legacy(legacy)
+    store = SQLiteStore(legacy.db_path)
+    with store.edit_users() as users:
+        users["maya.marketing@northstar.local"]["title"] = "Current SQLite profile"
+    moved = legacy.user_store_path.parent / "relocated"
+    moved.mkdir()
+    for source in [legacy.user_store_path, legacy.usage_log_path]:
+        (moved / source.name).write_bytes(source.read_bytes())
+    settings = legacy.model_copy(
+        update={"user_store_path": moved / "users.json", "usage_log_path": moved / "usage.csv"}
+    )
+    assert migrate_legacy(settings, verify_existing=True) == {}
+    assert store.counts()["usage"] == 2
+    assert store.load_users()["maya.marketing@northstar.local"]["title"] == "Current SQLite profile"
 
 
 def test_concurrent_import_does_not_duplicate_legacy_rows(legacy):
@@ -161,7 +210,9 @@ def test_concurrent_log_inserts_and_recent_order(tmp_path):
     path = tmp_path / "state.sqlite3"
 
     def insert(number):
-        SQLiteStore(path).append_log("audit", {"timestamp": "2026-12-09", "question": f"row-{number}"})
+        SQLiteStore(path).append_log(
+            "audit", {"timestamp": "2026-12-09", "question": f"row-{number}"}
+        )
 
     with ThreadPoolExecutor(max_workers=6) as pool:
         list(pool.map(insert, range(30)))

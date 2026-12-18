@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -239,11 +240,13 @@ def run_checks() -> list[Check]:
     return checks
 
 
-def write_report(checks: list[Check]) -> None:
+def write_report(checks: list[Check], output_dir: Path | None = None) -> None:
     rows = [check.__dict__ for check in checks]
     results = pd.DataFrame(rows)
-    output_csv = ROOT / "evals" / "chatbot_quality_report.csv"
-    output_md = ROOT / "evals" / "chatbot_quality_report.md"
+    output_dir = output_dir or ROOT / "evals"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    output_csv = output_dir / "chatbot_quality_report.csv"
+    output_md = output_dir / "chatbot_quality_report.md"
     results.to_csv(output_csv, index=False)
 
     passed = int(results["passed"].sum())
@@ -280,7 +283,10 @@ def write_report(checks: list[Check]) -> None:
 
 
 def main() -> None:
-    write_report(run_checks())
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output-dir", type=Path)
+    args = parser.parse_args()
+    write_report(run_checks(), args.output_dir)
 
 
 if __name__ == "__main__":

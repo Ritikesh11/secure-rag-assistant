@@ -1,6 +1,7 @@
 from pathlib import Path
 from html import escape
 from dataclasses import asdict
+import sqlite3
 
 import streamlit as st
 
@@ -14,7 +15,7 @@ from app.admin import (
 )
 from app.auth import authenticate, get_user_by_email, list_demo_credentials
 from app.config import get_settings
-from app.dashboard import read_csv_rows, daily_summary, today_estimated_cost, export_log_csv
+from app.dashboard import read_log_rows, daily_summary, today_estimated_cost, export_log_csv
 from app.health import collect_health_checks
 from app.ingest import ingest
 from app.rag import RagService, RetrievedSource, is_document_listing_request
@@ -123,9 +124,9 @@ def _render_dashboard(settings, service: RagService) -> None:
     user = _current_user()
     if not user or not user.can_view_monitoring:
         return
-    usage_rows = read_csv_rows(settings.usage_log_path, limit=None)
-    audit_rows = read_csv_rows(settings.audit_log_path, limit=None)
-    feedback_rows = read_csv_rows(settings.feedback_log_path, limit=None)
+    usage_rows = read_log_rows(settings.db_path, "usage", limit=None)
+    audit_rows = read_log_rows(settings.db_path, "audit", limit=None)
+    feedback_rows = read_log_rows(settings.db_path, "feedback", limit=None)
 
     usage_col, audit_col, feedback_col = st.columns(3)
     daily_cost = today_estimated_cost(usage_rows)
@@ -174,14 +175,10 @@ def _render_dashboard(settings, service: RagService) -> None:
         st.info("No feedback submitted yet.")
     if user.can_manage_users:
         st.subheader("Export Logs")
-        for name, path in [
-            ("Audit", settings.audit_log_path),
-            ("Usage", settings.usage_log_path),
-            ("Feedback", settings.feedback_log_path),
-        ]:
+        for name in ["Audit", "Usage", "Feedback"]:
             st.download_button(
                 f"Download {name} CSV",
-                export_log_csv(path, user),
+                export_log_csv(settings.db_path, user, kind=name.lower()),
                 file_name=f"{name.lower()}.csv",
                 mime="text/csv",
                 key=f"export_{name}",
@@ -193,7 +190,7 @@ def _render_admin(settings) -> None:
     if not actor or not actor.can_manage_users:
         return
     st.subheader("User Management")
-    records = load_user_records(settings.user_store_path)
+    records = load_user_records(settings.db_path)
     st.dataframe(
         [
             {
@@ -222,7 +219,7 @@ def _render_admin(settings) -> None:
         if submitted:
             try:
                 upsert_user(
-                    settings.user_store_path,
+                    settings.db_path,
                     email=email,
                     display_name=display_name,
                     title=title,
@@ -240,9 +237,9 @@ def _render_admin(settings) -> None:
         email_to_disable = st.selectbox("User", sorted(records.keys()), key="disable_user_email")
         if st.button("Deactivate selected user"):
             try:
-                deactivate_user(settings.user_store_path, email_to_disable, actor=actor)
+                deactivate_user(settings.db_path, email_to_disable, actor=actor)
                 st.success("User deactivated.")
-            except ValueError as exc:
+            except (ValueError, PermissionError) as exc:
                 st.error(str(exc))
 
     with st.expander("Reset user password"):
@@ -260,7 +257,7 @@ def _render_admin(settings) -> None:
                     raise ValueError("Administrator verification failed.")
                 if new_password != confirm_password:
                     raise ValueError("Replacement passwords do not match.")
-                reset_password(settings.user_store_path, reset_email, new_password, actor=actor)
+                reset_password(settings.db_path, reset_email, new_password, actor=actor)
                 st.success("Password reset. Existing sessions expire on their next interaction.")
             except (ValueError, PermissionError) as exc:
                 st.error(str(exc))
@@ -389,7 +386,7 @@ def _render_chat(user: UserProfile, service: RagService, settings) -> None:
                     )
                     if rating is not None and not message.get("rated", False):
                         append_feedback_event(
-                            settings.feedback_log_path,
+                            settings.db_path,
                             FeedbackEvent(
                                 user.email,
                                 message["question"],
@@ -454,8 +451,13 @@ def run() -> None:
     settings = get_settings()
     from app.bootstrap import initialize_users
 
-    if not settings.user_store_path.exists():
+    try:
         initialize_users(settings)
+    except (ValueError, OSError, sqlite3.Error):
+        st.error(
+            "Local storage could not be initialized. Run python -m app.migrate and check the error before retrying."
+        )
+        return
 
     user = _current_user()
     if not user:

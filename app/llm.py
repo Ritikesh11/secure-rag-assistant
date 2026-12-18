@@ -107,7 +107,7 @@ def generate_answer(
         prompt_tokens = completion_tokens = 0
         cost = 0.0
         append_usage_event(
-            settings.usage_log_path,
+            settings.db_path,
             UsageEvent(
                 user.email,
                 "local-extractive",
@@ -135,7 +135,7 @@ def generate_answer(
         code = str(getattr(exc, "status_code", "unavailable"))
         answer = _fallback_answer(question, safe_context)
         append_usage_event(
-            settings.usage_log_path,
+            settings.db_path,
             UsageEvent(user.email, "local-extractive", 0, 0, 0.0, question, "fallback", code),
         )
         return LlmAnswer(answer, 0, 0, 0.0, "fallback", code)
@@ -149,7 +149,7 @@ def generate_answer(
         content = _fallback_answer(question, safe_context)
 
     append_usage_event(
-        settings.usage_log_path,
+        settings.db_path,
         UsageEvent(
             user.email, settings.groq_model, prompt_tokens, completion_tokens, cost, question, mode
         ),

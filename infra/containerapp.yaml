@@ -20,6 +20,8 @@ properties:
         env:
           - name: APP_ENV
             value: cloud
+          - name: DATABASE_PATH
+            value: /data/assistant.sqlite3
           - name: DEMO_MODE
             value: "false"
           - name: GROQ_MODEL

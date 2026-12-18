@@ -386,7 +386,7 @@ class RagService:
         scope = check_question_scope(question)
         if scope.intent == "smalltalk":
             append_audit_event(
-                self.settings.audit_log_path,
+                self.settings.db_path,
                 make_audit_event(
                     user=user,
                     question=question,
@@ -403,7 +403,7 @@ class RagService:
 
         if not scope.allowed:
             append_audit_event(
-                self.settings.audit_log_path,
+                self.settings.db_path,
                 make_audit_event(
                     user=user,
                     question=question,
@@ -423,7 +423,7 @@ class RagService:
             retrieval = self.list_documents(question, user)
             answer = format_document_list(retrieval.sources)
             append_audit_event(
-                self.settings.audit_log_path,
+                self.settings.db_path,
                 make_audit_event(
                     user=user,
                     question=question,
@@ -446,7 +446,7 @@ class RagService:
         if not sources:
             answer = "I do not have enough authorized company information to answer that."
             append_audit_event(
-                self.settings.audit_log_path,
+                self.settings.db_path,
                 make_audit_event(
                     user=user,
                     question=question,
@@ -471,7 +471,7 @@ class RagService:
         if citations:
             answer += "\n\nSources: " + "; ".join(citations)
         append_audit_event(
-            self.settings.audit_log_path,
+            self.settings.db_path,
             make_audit_event(
                 user=user,
                 question=question,

@@ -27,7 +27,7 @@ COPY streamlit_app.py ./
 COPY data/sample_docs ./data/sample_docs
 RUN useradd --create-home --uid 10001 appuser && mkdir -p /data && chown -R appuser:appuser /data /app /opt/models
 USER appuser
-ENV HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1
+ENV HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 DATABASE_PATH=/data/assistant.sqlite3
 
 EXPOSE 8501
 
