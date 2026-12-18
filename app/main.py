@@ -157,6 +157,16 @@ def _render_dashboard(settings, service: RagService) -> None:
         icon = "OK" if check.ok else "Needs attention"
         st.caption(f"{icon}: {check.name} - {check.detail}")
 
+    from app.telemetry import performance_summary
+
+    st.subheader("Request Performance")
+    performance = performance_summary(settings)
+    if performance:
+        st.dataframe(performance, use_container_width=True)
+        st.caption("Most recent 10,000 timing records. HTTP and RAG operations are separate; failures are exceptions or HTTP 5xx.")
+    else:
+        st.caption("No request timings yet.")
+
     st.subheader("Recent Audit Events")
     if audit_rows:
         st.dataframe(audit_rows, use_container_width=True)

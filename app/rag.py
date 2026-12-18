@@ -1,6 +1,7 @@
 import re
 import hashlib
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
+from time import perf_counter
 from pathlib import Path
 
 import chromadb
@@ -38,6 +39,8 @@ class RagResponse:
     blocked_reason: str | None
     usage: LlmAnswer | None
     denied_source_count: int = 0
+    request_id: str = ""
+    timings: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -429,6 +432,20 @@ class RagService:
         )
 
     def ask(self, question: str, user: UserProfile) -> RagResponse:
+        from app.telemetry import new_request_id, record_request
+
+        identifier, timings = new_request_id(), {}
+        start = perf_counter()
+        status = "error"
+        try:
+            response = self._answer(question, user, timings)
+            status = "blocked" if response.blocked_reason else "ok"
+            return replace(response, request_id=identifier, timings=timings)
+        finally:
+            timings["total_ms"] = (perf_counter() - start) * 1000
+            record_request(self.settings, identifier, user, "rag.ask", status, timings["total_ms"], timings)
+
+    def _answer(self, question: str, user: UserProfile, timings) -> RagResponse:
         if not user.active:
             return RagResponse("Please sign in again.", [], "inactive_user", None)
         scope = check_question_scope(question)
@@ -489,7 +506,9 @@ class RagService:
                 denied_source_count=retrieval.denied_source_count,
             )
 
+        start = perf_counter()
         retrieval = self.retrieve(question, user)
+        timings["retrieval_ms"] = (perf_counter() - start) * 1000
         sources = retrieval.sources
         if not sources:
             answer = "I do not have enough authorized company information to answer that."
@@ -511,7 +530,9 @@ class RagService:
                 denied_source_count=retrieval.denied_source_count,
             )
         context = build_llm_context(question, sources)
+        start = perf_counter()
         llm_answer = generate_answer(question, context, user, self.settings)
+        timings["generation_ms"] = (perf_counter() - start) * 1000
         citations = sorted(
             {f"{source.title} (page {source.page})" for source in sources if source.page}
         )

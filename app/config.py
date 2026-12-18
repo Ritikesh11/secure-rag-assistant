@@ -17,6 +17,9 @@ class Settings(BaseSettings):
     demo_mode: bool = False
     answer_mode: str = "auto"
     retrieval_mode: Literal["vector", "keyword", "hybrid"] = "hybrid"
+    api_session_seconds: int = Field(default=3600, ge=60, le=86400)
+    api_requests_per_minute: int = Field(default=60, ge=1, le=10000)
+    api_logins_per_minute: int = Field(default=10, ge=1, le=1000)
     bootstrap_admin_email: str | None = None
     bootstrap_admin_password: str | None = Field(default=None, repr=False)
     embedding_model: str = "all-MiniLM-L6-v2"

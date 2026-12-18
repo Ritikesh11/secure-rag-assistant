@@ -1,0 +1,283 @@
+"""Optional HTTP interface to the same services used by Streamlit."""
+
+import hashlib
+import io
+import anyio
+from contextlib import asynccontextmanager
+from dataclasses import asdict
+from pathlib import Path
+from time import perf_counter
+from typing import Annotated, Literal
+from uuid import uuid4
+
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
+
+from app.admin import upsert_user, deactivate_user, reset_password, upload_and_index
+from app.auth import authenticate
+from app.bootstrap import initialize_users
+from app.config import get_settings
+from app.dashboard import export_log_csv
+from app.ingest import parse_metadata
+from app.rag import RagService
+from app.rbac import can_access_document, records_to_profiles
+from app.sessions import allow_request, issue_session, resolve_session, revoke_session
+from app.storage import SQLiteStore
+from app.telemetry import performance_summary, record_request, request_id
+
+bearer = HTTPBearer(auto_error=False)
+
+
+class Input(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class Login(Input):
+    email: str = Field(min_length=3, max_length=254)
+    password: SecretStr = Field(min_length=1, max_length=128)
+
+
+class Question(Input):
+    question: str = Field(min_length=1, max_length=2000)
+
+
+class UserEdit(Input):
+    email: str = Field(max_length=254)
+    display_name: str = Field(max_length=100)
+    title: str = Field(default="", max_length=100)
+    role: Literal["employee", "executive", "admin"]
+    departments: list[str] = Field(min_length=1, max_length=7)
+    active: bool = True
+    password: SecretStr | None = Field(default=None, min_length=12, max_length=128)
+
+
+class PasswordReset(Input):
+    current_password: SecretStr = Field(min_length=1, max_length=128)
+    new_password: SecretStr = Field(min_length=12, max_length=128)
+
+
+class RequestEnvelope:
+    """Bound body buffering before validation and correlate every HTTP request."""
+
+    def __init__(self, app, settings):
+        self.app, self.settings = app, settings
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        identifier, start, status = uuid4().hex, perf_counter(), 500
+        scope.setdefault("state", {})["request_id"] = identifier
+        context = request_id.set(identifier)
+
+        async def send_with_id(message):
+            nonlocal status
+            if message["type"] == "http.response.start":
+                status = message["status"]
+                message.setdefault("headers", []).append((b"x-request-id", identifier.encode()))
+            await send(message)
+
+        try:
+            if scope["method"] in {"POST", "PUT", "PATCH"}:
+                chunks, size = [], 0
+                while True:
+                    message = await receive()
+                    if message["type"] == "http.disconnect":
+                        return
+                    chunk = message.get("body", b"")
+                    size += len(chunk)
+                    if size > 11 * 1024 * 1024:
+                        return await JSONResponse({"detail": "Request body is too large."}, 413)(scope, receive, send_with_id)
+                    chunks.append(chunk)
+                    if not message.get("more_body", False):
+                        break
+                body = b"".join(chunks)
+                consumed = False
+
+                async def bounded_receive():
+                    nonlocal consumed
+                    if not consumed:
+                        consumed = True
+                        return {"type": "http.request", "body": body, "more_body": False}
+                    return await receive()
+
+                await self.app(scope, bounded_receive, send_with_id)
+            else:
+                await self.app(scope, receive, send_with_id)
+        finally:
+            actor = scope.get("state", {}).get("actor")
+            route = getattr(scope.get("route"), "path", "/unmatched")
+            await anyio.to_thread.run_sync(
+                record_request, self.settings, identifier, actor, scope["method"]+" "+route,
+                status, (perf_counter()-start)*1000,
+            )
+            request_id.reset(context)
+
+
+def document_id(source):
+    return hashlib.sha256(source.source.encode()).hexdigest()
+
+
+def document_info(source):
+    return {"id": document_id(source), "title": source.title,
+            "filename": Path(source.source).name, "department": source.department,
+            "classification": source.classification, "page": source.page}
+
+
+def create_app(settings=None, service=None):
+    settings = settings or get_settings()
+
+    @asynccontextmanager
+    async def lifespan(app):
+        initialize_users(settings)
+        if settings.chroma_dir.exists():
+            from app.search import ensure_keyword_index
+            if app.state.service.collection_count():
+                ensure_keyword_index(settings)
+        yield
+
+    app = FastAPI(title="Secure RAG Assistant API", version="1.0.0", lifespan=lifespan)
+    app.state.settings = settings
+    app.state.service = service or RagService(settings)
+    app.add_middleware(RequestEnvelope, settings=settings)
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request, exc):
+        # Pydantic's default error payload can echo a submitted secret.
+        return JSONResponse({"detail": [
+            {"loc": error["loc"], "type": error["type"], "msg": "Invalid input."}
+            for error in exc.errors()
+        ]}, 422)
+
+    @app.exception_handler(ValueError)
+    async def invalid_operation(request, exc):
+        return JSONResponse({"detail": str(exc)}, 400)
+
+    @app.exception_handler(PermissionError)
+    async def forbidden(request, exc):
+        return JSONResponse({"detail": "Operation not permitted."}, 403)
+
+    @app.exception_handler(Exception)
+    async def unexpected(request, exc):
+        return JSONResponse({"detail": "Request could not be completed."}, 500,
+                            headers={"X-Request-ID": getattr(request.state, "request_id", "")})
+
+    def actor(request: Request, credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]):
+        user = resolve_session(settings, credentials.credentials) if credentials else None
+        if not user:
+            raise HTTPException(401, "Sign in required.", headers={"WWW-Authenticate": "Bearer"})
+        request.state.actor = user
+        if not allow_request(settings, "user:"+user.email, settings.api_requests_per_minute):
+            raise HTTPException(429, "Too many requests.", headers={"Retry-After": "60"})
+        return user
+
+    def admin(user=Depends(actor)):
+        if not user.can_manage_users:
+            raise HTTPException(403, "Administrator access required.")
+        return user
+
+    @app.get("/health", tags=["Health"])
+    def health():
+        return {"status": "ok"}
+
+    @app.get("/health/ready", tags=["Health"])
+    def ready(user=Depends(actor)):
+        if not app.state.service.collection_count():
+            raise HTTPException(503, "Document index is not ready.")
+        with SQLiteStore(settings.db_path).connection() as db:
+            if db.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+                raise HTTPException(503, "Storage is not ready.")
+        return {"status": "ready"}
+
+    @app.post("/auth/login", tags=["Authentication"])
+    def login(body: Login, request: Request):
+        host = request.client.host if request.client else "unknown"
+        if not allow_request(settings, "login:"+host, settings.api_logins_per_minute):
+            raise HTTPException(429, "Too many sign-in attempts.", headers={"Retry-After": "60"})
+        user = authenticate(body.email, body.password.get_secret_value(), settings)
+        if not user:
+            raise HTTPException(401, "Invalid email or password.")
+        return {"access_token": issue_session(settings, user), "token_type": "bearer",
+                "expires_in": settings.api_session_seconds, "user": asdict(user)}
+
+    @app.post("/auth/logout", status_code=204, tags=["Authentication"])
+    def logout(user=Depends(actor), credentials=Depends(bearer)):
+        revoke_session(settings, credentials.credentials)
+        return Response(status_code=204)
+
+    @app.get("/me", tags=["Authentication"])
+    def me(user=Depends(actor)):
+        return asdict(user)
+
+    @app.post("/questions", tags=["Chat"])
+    def ask(body: Question, user=Depends(actor)):
+        if not body.question.strip():
+            raise HTTPException(422, "Question must not be blank.")
+        response = app.state.service.ask(body.question, user)
+        return {"answer": response.answer, "sources": [document_info(s) for s in response.sources],
+                "mode": response.usage.mode if response.usage else "no_generation",
+                "request_id": response.request_id, "timings": response.timings}
+
+    @app.get("/documents", tags=["Documents"])
+    def documents(user=Depends(actor)):
+        return [document_info(s) for s in app.state.service.list_documents("", user).sources]
+
+    @app.get("/documents/{identifier}", tags=["Documents"])
+    def download(identifier: str, user=Depends(actor)):
+        source = next((s for s in app.state.service.list_documents("", user).sources if document_id(s) == identifier), None)
+        if source:
+            path = Path(source.source).resolve()
+            roots = [settings.sample_docs_dir.resolve(), settings.upload_dir.resolve()]
+            if path.is_file() and any(path.is_relative_to(root) for root in roots) and can_access_document(user, parse_metadata(path)):
+                return FileResponse(path, filename=path.name)
+        raise HTTPException(404, "Document not found.")
+
+    @app.post("/admin/documents", status_code=201, tags=["Administration"])
+    def upload(file: Annotated[UploadFile, File()], department: Annotated[str, Form()],
+               classification: Annotated[str, Form()], user=Depends(admin)):
+        content = file.file.read(10*1024*1024+1)
+        buffer = io.BytesIO(content)
+        buffer.name = file.filename or "document.txt"
+        path, chunks = upload_and_index(settings, buffer, department, classification, actor=user)
+        return {"filename": path.name, "chunks": chunks}
+
+    @app.get("/admin/users", tags=["Administration"])
+    def users(user=Depends(admin)):
+        return [asdict(p) for p in records_to_profiles(SQLiteStore(settings.db_path).load_users()).values()]
+
+    @app.put("/admin/users", status_code=204, tags=["Administration"])
+    def edit_user(body: UserEdit, user=Depends(admin)):
+        values = body.model_dump(exclude={"password"})
+        upsert_user(settings.db_path, **values,
+                    password=body.password.get_secret_value() if body.password else None, actor=user)
+        return Response(status_code=204)
+
+    @app.delete("/admin/users/{email}", status_code=204, tags=["Administration"])
+    def disable_user(email: str, user=Depends(admin)):
+        deactivate_user(settings.db_path, email, actor=user)
+        return Response(status_code=204)
+
+    @app.post("/admin/users/{email}/password", status_code=204, tags=["Administration"])
+    def change_password(email: str, body: PasswordReset, user=Depends(admin)):
+        if not authenticate(user.email, body.current_password.get_secret_value(), settings):
+            raise HTTPException(403, "Administrator verification failed.")
+        reset_password(settings.db_path, email, body.new_password.get_secret_value(), actor=user)
+        return Response(status_code=204)
+
+    @app.get("/admin/logs/{kind}", tags=["Administration"])
+    def logs(kind: Literal["usage", "audit", "feedback"], user=Depends(admin)):
+        return Response(export_log_csv(settings.db_path, user, kind), media_type="text/csv",
+                        headers={"Content-Disposition": f'attachment; filename="{kind}.csv"'})
+
+    @app.get("/monitoring/performance", tags=["Monitoring"])
+    def performance(user=Depends(actor)):
+        if not user.can_view_monitoring:
+            raise HTTPException(403, "Monitoring access required.")
+        return performance_summary(settings)
+
+    return app
+
+
+app = create_app()

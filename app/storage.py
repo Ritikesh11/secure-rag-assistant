@@ -8,7 +8,7 @@ from contextlib import closing, contextmanager
 from copy import deepcopy
 from pathlib import Path
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 APPLICATION_ID = int.from_bytes(b"SRAG", "big")
 LOG_FIELDS = {
     "usage": (
@@ -195,6 +195,22 @@ class SQLiteStore:
                 classification UNINDEXED, page UNINDEXED, index_root UNINDEXED,
                 content_hash UNINDEXED, title, text
             )""")
+        if version < 3:
+            connection.execute("""CREATE TABLE api_sessions (
+                token_hash TEXT PRIMARY KEY, user_email TEXT NOT NULL REFERENCES users(email)
+                ON DELETE CASCADE, auth_version INTEGER NOT NULL, expires_at REAL NOT NULL
+            )""")
+            connection.execute("""CREATE TABLE rate_windows (
+                bucket TEXT NOT NULL, window INTEGER NOT NULL, count INTEGER NOT NULL,
+                PRIMARY KEY(bucket, window)
+            )""")
+            connection.execute("""CREATE TABLE request_metrics (
+                id INTEGER PRIMARY KEY, timestamp TEXT NOT NULL, request_id TEXT NOT NULL,
+                user_email TEXT, operation TEXT NOT NULL, status TEXT NOT NULL,
+                total_ms REAL NOT NULL, retrieval_ms REAL NOT NULL DEFAULT 0,
+                generation_ms REAL NOT NULL DEFAULT 0
+            )""")
+            connection.execute("CREATE INDEX idx_metrics_timestamp ON request_metrics(timestamp)")
         connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
     def _load_users(self, connection):

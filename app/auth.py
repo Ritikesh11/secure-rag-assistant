@@ -44,8 +44,8 @@ def validate_password(password: str) -> None:
         raise ValueError("Use a password between 12 and 128 characters.")
 
 
-def authenticate(email: str, password: str) -> UserProfile | None:
-    settings = get_settings()
+def authenticate(email: str, password: str, settings=None) -> UserProfile | None:
+    settings = settings or get_settings()
     store = SQLiteStore(settings.db_path)
     if not store.users_initialized():
         from app.migrate import migrate_legacy
