@@ -57,7 +57,7 @@ def test_existing_v1_database_upgrades_without_losing_accounts_or_events(isolate
     before = store.load_users()
     with store.connection(write=True) as db:
         db.execute("DROP TABLE search_chunks")
-        for table in ["api_sessions", "rate_windows", "request_metrics"]:
+        for table in ["api_sessions", "rate_windows", "request_metrics", "conversation_turns", "conversations"]:
             db.execute(f"DROP TABLE {table}")
         db.execute("PRAGMA user_version = 1")
     reopened = SQLiteStore(store.path)
@@ -93,6 +93,7 @@ def test_hybrid_preserves_pdf_page_and_authorization(isolated_runtime, monkeypat
     source = RetrievedSource("Remote work policy.", "one.pdf", "company", "internal",
                              "Policy", page=2, chunk_id="one")
     monkeypatch.setattr(service, "_dense_candidates", lambda *args: [("one", source)])
+    monkeypatch.setattr(service, "_source_is_current", lambda *args: True)
     result = service.retrieve("remote work policy", MAYA)
     assert result.sources == [source]
 
@@ -100,3 +101,26 @@ def test_hybrid_preserves_pdf_page_and_authorization(isolated_runtime, monkeypat
 def test_unknown_retrieval_mode_is_rejected(isolated_runtime):
     with pytest.raises(ValueError):
         RagService(isolated_runtime).retrieve("policy", MAYA, mode="invalid")
+
+
+def test_retrieval_rejects_changed_files_and_external_symlinks(isolated_runtime, tmp_path):
+    import hashlib
+    from app.ingest import chunks_for_file
+
+    root = isolated_runtime.upload_dir / "company/internal"
+    root.mkdir(parents=True)
+    path = root / "policy.md"
+    path.write_text("# Policy\nRemote work is allowed.")
+    metadata = dict(source=str(path), department="company", classification="internal",
+                    content_hash=hashlib.sha256(path.read_bytes()).hexdigest())
+    service = RagService(isolated_runtime)
+    assert service._source_is_current(metadata, MAYA)
+    path.write_text("# Policy\nUpdated work policy.")
+    assert not service._source_is_current(metadata, MAYA)
+    outside = tmp_path / "outside.txt"
+    outside.write_text("Sensitive content")
+    link = root / "escape.txt"
+    link.symlink_to(outside)
+    with pytest.raises(ValueError, match="outside"):
+        chunks_for_file(link, isolated_runtime.upload_dir)
+    assert not service._source_is_current({**metadata, "source": str(link)}, MAYA)

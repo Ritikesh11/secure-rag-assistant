@@ -25,7 +25,7 @@ def percentile(values, fraction):
 
 def rank_metrics(sources, title, page=None):
     matches = [
-        position for position, source in enumerate(sources, 1)
+        position for position, source in enumerate(sources[:5], 1)
         if source.title == title and (page is None or source.page == page)
     ]
     return {"recall_at_5": float(bool(matches)), "mrr_at_5": 1 / matches[0] if matches else 0.0}

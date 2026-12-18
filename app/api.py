@@ -22,6 +22,7 @@ from app.bootstrap import initialize_users
 from app.config import get_settings
 from app.dashboard import export_log_csv
 from app.ingest import parse_metadata
+from app.history import ChatHistory, ConversationNotFound
 from app.rag import RagService
 from app.rbac import can_access_document, records_to_profiles
 from app.sessions import allow_request, issue_session, resolve_session, revoke_session
@@ -42,6 +43,11 @@ class Login(Input):
 
 class Question(Input):
     question: str = Field(min_length=1, max_length=2000)
+    conversation_id: str | None = Field(default=None, pattern="^[a-f0-9]{32}$")
+
+
+class Rating(Input):
+    rating: Literal["helpful", "needs_work"]
 
 
 class UserEdit(Input):
@@ -159,6 +165,10 @@ def create_app(settings=None, service=None):
     async def forbidden(request, exc):
         return JSONResponse({"detail": "Operation not permitted."}, 403)
 
+    @app.exception_handler(ConversationNotFound)
+    async def missing_conversation(request, exc):
+        return JSONResponse({"detail": "Conversation not found."}, 404)
+
     @app.exception_handler(Exception)
     async def unexpected(request, exc):
         return JSONResponse({"detail": "Request could not be completed."}, 500,
@@ -215,10 +225,43 @@ def create_app(settings=None, service=None):
     def ask(body: Question, user=Depends(actor)):
         if not body.question.strip():
             raise HTTPException(422, "Question must not be blank.")
+        history = ChatHistory(settings)
+        if body.conversation_id:
+            history.load(body.conversation_id, user)
         response = app.state.service.ask(body.question, user)
+        from app.rag import is_document_listing_request
+
+        conversation, turn = history.save_turn(
+            user, body.question, response, identifier=body.conversation_id,
+            listing=is_document_listing_request(body.question),
+        )
         return {"answer": response.answer, "sources": [document_info(s) for s in response.sources],
                 "mode": response.usage.mode if response.usage else "no_generation",
-                "request_id": response.request_id, "timings": response.timings}
+                "request_id": response.request_id, "timings": response.timings,
+                "conversation_id": conversation, "turn_id": turn}
+
+    @app.get("/conversations", tags=["Chat"])
+    def conversations(user=Depends(actor)):
+        return ChatHistory(settings).list(user)
+
+    @app.get("/conversations/{identifier}", tags=["Chat"])
+    def conversation(identifier: str, user=Depends(actor)):
+        result = ChatHistory(settings).load(identifier, user)
+        from app.rag import RetrievedSource
+
+        for message in result["messages"]:
+            if "sources" in message:
+                message["sources"] = [document_info(RetrievedSource(**s)) for s in message["sources"]]
+        return result
+
+    @app.delete("/conversations/{identifier}", status_code=204, tags=["Chat"])
+    def delete_conversation(identifier: str, user=Depends(actor)):
+        ChatHistory(settings).delete(identifier, user)
+        return Response(status_code=204)
+
+    @app.post("/conversations/{identifier}/turns/{turn_id}/feedback", tags=["Chat"])
+    def feedback(identifier: str, turn_id: int, body: Rating, user=Depends(actor)):
+        return {"saved": ChatHistory(settings).feedback(identifier, turn_id, user, body.rating)}
 
     @app.get("/documents", tags=["Documents"])
     def documents(user=Depends(actor)):

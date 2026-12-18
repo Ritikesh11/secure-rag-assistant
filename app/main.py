@@ -21,6 +21,7 @@ from app.ingest import ingest
 from app.rag import RagService, RetrievedSource, is_document_listing_request
 from app.rbac import Classification, UserProfile, load_user_records
 from app.storage import SQLiteStore
+from app.history import ChatHistory, ConversationNotFound
 from app.presentation import clean_answer, filter_documents
 
 
@@ -88,10 +89,46 @@ def _normalize_chat_answer(answer: str) -> str:
 
 def _clear_chat() -> None:
     st.session_state.messages = []
+    st.session_state.pop("conversation_id", None)
     st.session_state["workspace_view"] = "Chat"
     for key in list(st.session_state):
-        if key.startswith("feedback_") or key == "chat_prompt":
+        if key.startswith(("feedback_", "saved_chat_choice_")) or key == "chat_prompt":
             st.session_state.pop(key, None)
+
+
+def _open_saved_chat(settings, user, key):
+    identifier = st.session_state.get(key)
+    if not identifier:
+        _clear_chat()
+        return
+    try:
+        saved = ChatHistory(settings).load(identifier, user)
+    except (ConversationNotFound, PermissionError):
+        _clear_chat()
+        return
+    st.session_state["conversation_id"] = identifier
+    st.session_state["messages"] = saved["messages"]
+    st.session_state["workspace_view"] = "Chat"
+    for name in list(st.session_state):
+        if name.startswith("feedback_"):
+            st.session_state.pop(name, None)
+
+
+def _render_saved_chats(settings, user):
+    chats = ChatHistory(settings).list(user)
+    if not chats:
+        return
+    titles = {chat["id"]: chat["title"] for chat in chats}
+    options = [""] + list(titles)
+    current = st.session_state.get("conversation_id", "")
+    key = "saved_chat_choice_" + (current or "new")
+    st.selectbox("Saved chats", options, index=options.index(current) if current in options else 0,
+                 format_func=lambda value: titles.get(value, "New chat"), key=key,
+                 on_change=_open_saved_chat, args=(settings, user, key))
+    if current and st.button("Delete current chat", icon=":material/delete:"):
+        ChatHistory(settings).delete(current, user)
+        _clear_chat()
+        st.rerun()
 
 
 def _render_profile_card(user: UserProfile) -> None:
@@ -353,6 +390,13 @@ def _chat_placeholder(user: UserProfile) -> str:
 
 
 def _render_chat(user: UserProfile, service: RagService, settings) -> None:
+    identifier = st.session_state.get("conversation_id")
+    if identifier:
+        try:
+            st.session_state.messages = ChatHistory(settings).load(identifier, user)["messages"]
+        except (ConversationNotFound, PermissionError):
+            _clear_chat()
+            st.info("This conversation is no longer available.")
     if "messages" not in st.session_state:
         st.session_state.messages = []
     if not st.session_state.messages:
@@ -396,15 +440,14 @@ def _render_chat(user: UserProfile, service: RagService, settings) -> None:
                         disabled=message.get("rated", False),
                     )
                     if rating is not None and not message.get("rated", False):
-                        append_feedback_event(
-                            settings.db_path,
-                            FeedbackEvent(
-                                user.email,
-                                message["question"],
-                                message["content"],
-                                "helpful" if rating == 1 else "needs_work",
-                            ),
-                        )
+                        value = "helpful" if rating == 1 else "needs_work"
+                        if identifier and message.get("turn_id"):
+                            ChatHistory(settings).feedback(identifier, message["turn_id"], user, value)
+                        else:
+                            append_feedback_event(
+                                settings.db_path,
+                                FeedbackEvent(user.email, message["question"], message["content"], value),
+                            )
                         message["rated"] = True
                         st.toast("Feedback saved.")
                         st.rerun()
@@ -415,7 +458,21 @@ def _submit_question(question, user, service, settings):
     with st.chat_message("user"):
         st.markdown(question)
     with st.spinner("Searching company knowledge..."):
-        response = service.ask(question, user)
+        try:
+            response = service.ask(question, user)
+            identifier, turn = ChatHistory(settings).save_turn(
+                user, question, response, identifier=st.session_state.get("conversation_id"),
+                listing=is_document_listing_request(question),
+            )
+            st.session_state["conversation_id"] = identifier
+        except (ConversationNotFound, PermissionError):
+            _clear_chat()
+            st.warning("Please start a new chat.")
+            return
+        except Exception:
+            st.session_state.messages.pop()
+            st.error("The question could not be completed. Please retry.")
+            return
     st.session_state.messages.append(
         {
             "role": "assistant",
@@ -426,6 +483,8 @@ def _submit_question(question, user, service, settings):
             "error_code": response.usage.error_code if response.usage else None,
             "usage": asdict(response.usage) if response.usage else None,
             "listing": is_document_listing_request(question),
+            "turn_id": turn,
+            "request_id": response.request_id,
         }
     )
     st.rerun()
@@ -487,6 +546,7 @@ def run() -> None:
             on_click=_clear_chat,
             use_container_width=True,
         )
+        _render_saved_chats(settings, user)
         if st.button("Sign out", icon=":material/logout:", use_container_width=True):
             _clear_chat()
             st.session_state.pop("user_email", None)
@@ -543,6 +603,6 @@ def run() -> None:
                 _render_admin(settings)
     # Root placement lets Streamlit pin the composer and track sidebar resizing.
     if tabs[0].open:
-        question = st.chat_input(_chat_placeholder(user), key="chat_prompt")
+        question = st.chat_input(_chat_placeholder(user), key="chat_prompt", max_chars=2000)
         if question:
             _submit_question(question, user, service, settings)

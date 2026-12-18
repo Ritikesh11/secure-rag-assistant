@@ -74,6 +74,8 @@ def load_documents(source_dir: Path) -> list[tuple[str, dict]]:
     docs = []
     for path in sorted(source_dir.rglob("*")):
         if path.is_file() and path.suffix.lower() in SUPPORTED_SUFFIXES:
+            if not path.resolve().is_relative_to(source_dir.resolve()):
+                raise ValueError("Document resolves outside the selected index directory.")
             metadata = parse_metadata(path)
             for text, page in read_document_pages(path):
                 if text.strip():
@@ -94,6 +96,8 @@ def get_collection(settings=None):
 
 
 def chunks_for_file(path: Path, root: Path) -> tuple[list[str], list[str], list[dict]]:
+    if not path.resolve().is_relative_to(root.resolve()):
+        raise ValueError("Document resolves outside the selected index directory.")
     metadata = parse_metadata(path)
     document_id = hashlib.sha256(metadata["source"].encode()).hexdigest()
     digest = hashlib.sha256(path.read_bytes()).hexdigest()

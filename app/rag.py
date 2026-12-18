@@ -2,6 +2,7 @@ import re
 import hashlib
 from dataclasses import dataclass, field, replace
 from time import perf_counter
+from threading import Lock
 from pathlib import Path
 
 import chromadb
@@ -30,6 +31,7 @@ class RetrievedSource:
     distance: float | None = None
     page: int | None = None
     chunk_id: str = ""
+    content_hash: str = ""
 
 
 @dataclass(frozen=True)
@@ -217,13 +219,16 @@ class RagService:
         self.settings = settings or get_settings()
         self._collection = None
         self._metadata_collection = None
+        self._collection_lock = Lock()
 
     @property
     def collection(self):
         if self._collection is not None:
             return self._collection
 
-        self._collection = get_collection(self.settings)
+        with self._collection_lock:
+            if self._collection is None:
+                self._collection = get_collection(self.settings)
         return self._collection
 
     @property
@@ -284,6 +289,7 @@ class RagService:
                         not can_access_document(user, meta)
                         or meta.get("content_hash", "") != row["content_hash"]
                         or text != row["text"]
+                        or not self._source_is_current(meta, user)
                     ):
                         continue
                     lexical.append((row["chunk_id"], self._retrieved_source(text, meta, row["chunk_id"])))
@@ -305,7 +311,21 @@ class RagService:
             title=str(metadata.get("title", "")), distance=distance,
             page=int(metadata["page"]) if metadata.get("page") else None,
             chunk_id=chunk_id,
+            content_hash=str(metadata.get("content_hash", "")),
         )
+
+    def _source_is_current(self, metadata, user):
+        path = Path(str(metadata.get("source", ""))).resolve()
+        roots = [self.settings.sample_docs_dir.resolve(), self.settings.upload_dir.resolve()]
+        if not any(path.is_relative_to(root) for root in roots) or not path.is_file():
+            return False
+        try:
+            if not can_access_document(user, parse_metadata(path)):
+                return False
+            expected = metadata.get("content_hash")
+            return not expected or hashlib.sha256(path.read_bytes()).hexdigest() == expected
+        except (OSError, ValueError):
+            return False
 
     def _dense_candidates(self, question, user, k, chroma_filter):
         query_args = {
@@ -322,9 +342,11 @@ class RagService:
         distances = results.get("distances", [[]])[0]
         ids = results.get("ids", [[]])[0]
 
-        sources: list[RetrievedSource] = []
+        sources: list[tuple[str, RetrievedSource]] = []
         for position, (document, metadata, distance) in enumerate(zip(documents, metadatas, distances, strict=False)):
             if not can_access_document(user, metadata):
+                continue
+            if not self._source_is_current(metadata, user):
                 continue
             if distance is not None and float(distance) > self.max_retrieval_distance:
                 continue
@@ -369,6 +391,8 @@ class RagService:
             results.get("metadatas", []),
             strict=False,
         ):
+            if not self._source_is_current(metadata, user):
+                continue
             source = self._source_from_metadata(
                 user, document, metadata, allowed_requested, requested
             )
@@ -390,9 +414,12 @@ class RagService:
             for path in sorted(directory.rglob("*")):
                 if path.suffix.lower() not in SUPPORTED_SUFFIXES:
                     continue
+                if not path.resolve().is_relative_to(directory.resolve()) or not path.is_file():
+                    continue
                 metadata = parse_metadata(path)
                 try:
                     document = read_document_text(path)
+                    metadata["content_hash"] = hashlib.sha256(path.read_bytes()).hexdigest()
                 except Exception:
                     document = path.name
                 source = self._source_from_metadata(
@@ -429,6 +456,7 @@ class RagService:
             department=department,
             classification=str(metadata.get("classification", "internal")),
             title=str(metadata.get("title", "")),
+            content_hash=str(metadata.get("content_hash", "")),
         )
 
     def ask(self, question: str, user: UserProfile) -> RagResponse:

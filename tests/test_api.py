@@ -144,3 +144,50 @@ def test_role_change_invalidates_existing_api_session(client, isolated_runtime):
     upsert_user(isolated_runtime.db_path, MAYA, "Maya", "Marketing", "employee", ["finance"],
                 True, actor=DEMO_USERS[ADMIN])
     assert client.get("/me", headers=headers).status_code == 401
+
+
+def test_api_conversation_ownership_continuation_feedback_and_deletion(client):
+    headers = sign_in(client)
+    first = client.post("/questions", headers=headers, json={"question": "hi"}).json()
+    identifier = first["conversation_id"]
+    second = client.post("/questions", headers=headers,
+                         json={"question": "thanks", "conversation_id": identifier})
+    assert second.status_code == 200
+    assert len(client.get(f"/conversations/{identifier}", headers=headers).json()["messages"]) == 4
+    admin = sign_in(client, ADMIN)
+    assert client.get(f"/conversations/{identifier}", headers=admin).status_code == 404
+    assert client.post("/questions", headers=admin,
+                       json={"question": "hi", "conversation_id": identifier}).status_code == 404
+    url = f"/conversations/{identifier}/turns/{first['turn_id']}/feedback"
+    assert client.post(url, headers=headers, json={"rating": "helpful"}).json() == {"saved": True}
+    assert client.post(url, headers=headers, json={"rating": "helpful"}).json() == {"saved": False}
+    assert client.delete(f"/conversations/{identifier}", headers=headers).status_code == 204
+    assert client.get("/conversations", headers=headers).json() == []
+
+
+def test_api_upload_validates_duplicates_and_admin_permission(client, monkeypatch, isolated_runtime):
+    monkeypatch.setattr("app.ingest.index_file", lambda *args, **kwargs: 1)
+    employee = sign_in(client)
+    admin = sign_in(client, ADMIN)
+    fields = {"department": "marketing", "classification": "confidential"}
+    content = b"# New Marketing Policy\nA synthetic upload for the API test."
+    assert client.post("/admin/documents", headers=employee, data=fields,
+                       files={"file": ("policy.md", content)}).status_code == 403
+    result = client.post("/admin/documents", headers=admin, data=fields,
+                         files={"file": ("policy.md", content)})
+    assert result.status_code == 201 and result.json()["chunks"] == 1
+    assert client.post("/admin/documents", headers=admin, data=fields,
+                       files={"file": ("copy.md", content)}).status_code == 400
+    assert (isolated_runtime.upload_dir / "marketing/confidential/policy.md").read_bytes() == content
+
+
+def test_failed_requests_are_generic_correlated_and_recorded(client, monkeypatch, isolated_runtime):
+    def fail(*args):
+        raise RuntimeError("private-server-error")
+
+    monkeypatch.setattr(client.app.state.service, "ask", fail)
+    result = client.post("/questions", headers=sign_in(client), json={"question": "hi"})
+    assert result.status_code == 500 and "private-server-error" not in result.text
+    identifier = result.headers["x-request-id"]
+    with SQLiteStore(isolated_runtime.db_path).connection() as db:
+        assert db.execute("SELECT status FROM request_metrics WHERE request_id=?", (identifier,)).fetchone()[0] == "500"
