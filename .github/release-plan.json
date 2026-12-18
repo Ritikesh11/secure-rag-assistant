@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "enabled": true,
+  "repository": "Ritikesh11/secure-rag-assistant",
+  "source_branch": "codex/hybrid-api-history",
+  "approved_commit": "268e340f57d42dc2324b96868e6a70f1b31ee443",
+  "target_branch": "codex/verified-portfolio",
+  "timezone": "America/New_York",
+  "start_date": "2026-12-18",
+  "business_days": 14
+}

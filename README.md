@@ -168,7 +168,7 @@ python evals/run_ragas.py
 python scripts/check_public_files.py
 ```
 
-The SQLite upgrade has 109 passing local tests, including migration, rollback,
+The SQLite upgrade has 127 passing tests, including migration, rollback,
 concurrency, backup/restore, and Streamlit permission/reset checks. New evaluation
 runs can be kept separate with `--output .local/evidence/sqlite/deterministic.json`
 on the regression script or `--output-dir .local/evidence/sqlite` on the original
@@ -202,10 +202,21 @@ scored differently on the bounded diagnostic, demonstrating judge variability.
 Synthetic-only JSON results are in `evals/results/`. Current verified results
 and limitations are recorded in [Fall progress](FALL_2026_PROGRESS.md). CI uses
 Python 3.13, pinned constraints and offline generation; it does not spend Groq
-quota. The Fall branch is published in [PR 1](https://github.com/Ritikesh11/secure-rag-assistant/pull/1);
-remote UI CI has passed. See the [acceptance record](docs/ACCEPTANCE_2026_12_09.md)
-for exact test scope, browser evidence and remaining checks. `main` is retained
-until the pull request is reviewed and merged.
+quota. The Fall upgrade is merged in
+[PR 1](https://github.com/Ritikesh11/secure-rag-assistant/pull/1).
+See the [acceptance record](docs/ACCEPTANCE_2026_12_09.md) for the historical UI
+test scope, browser evidence and remaining limitations.
+
+### Scheduled Cloud Checks
+
+The earlier Fall and SQLite changes are now merged into `main`; PR 1 is merged.
+The later [portfolio features](https://github.com/Ritikesh11/secure-rag-assistant/tree/codex/hybrid-api-history)
+remain on their reviewed feature branch. The guarded
+[cloud check-and-publish workflow](docs/CLOUD_CHECKS.md) checks its explicitly
+approved commit at 6 PM Eastern on 14 weekdays, even when the Mac is off.
+Successful checks may advance `codex/verified-portfolio`, never `main`.
+Unchanged work causes no new commits or pushes. No paid runner, model API, personal
+token, artifact upload or saved cache is required for this public-repository workflow.
 
 ## Container and Cloud
 

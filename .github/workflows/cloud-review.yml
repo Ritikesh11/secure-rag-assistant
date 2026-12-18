@@ -1,0 +1,149 @@
+name: Cloud review and verified branch
+
+on:
+  schedule:
+    - cron: '0 18 * * 1-5'
+      timezone: America/New_York
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Advance the verified branch after checks (otherwise dry run)
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/cloud-review.yml'
+      - '.github/release-plan.json'
+      - 'scripts/cloud_release.py'
+      - 'scripts/check_git_history.py'
+      - 'scripts/check_public_files.py'
+      - 'tests/test_cloud_release.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud-review-and-publish
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.repository == 'Ritikesh11/secure-rag-assistant' && github.ref == 'refs/heads/main' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      active: ${{ steps.plan.outputs.active }}
+      expired: ${{ steps.plan.outputs.expired }}
+      candidate_sha: ${{ steps.plan.outputs.candidate_sha }}
+      plan_digest: ${{ steps.plan.outputs.plan_digest }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test release guards without network calls
+        run: python -m unittest discover -s tests -p test_cloud_release.py
+      - id: plan
+        name: Validate public repository, dates and exact approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/cloud_release.py plan
+
+  validate:
+    needs: plan
+    if: needs.plan.outputs.active == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: candidate
+    env:
+      ANSWER_MODE: extractive
+      GROQ_API_KEY: ''
+      DEMO_MODE: 'true'
+      USER_STORE_PATH: .runtime/users.json
+      DATABASE_PATH: .runtime/assistant.sqlite3
+      TOKENIZERS_PARALLELISM: 'false'
+      LANGCHAIN_TRACING_V2: 'false'
+    steps:
+      - name: Read trusted audit scripts
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: control
+          persist-credentials: false
+      - name: Check out the exact approved candidate
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.candidate_sha }}
+          fetch-depth: 0
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Install constrained CPU dependencies
+        run: |
+          pip install torch==2.11.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements-dev.txt -c requirements.lock
+      - name: Audit tracked files and full history
+        run: |
+          python ../control/scripts/check_public_files.py
+          python ../control/scripts/check_git_history.py --repo .
+      - name: Run automated tests and static checks
+        run: |
+          pytest tests -q
+          python -m ruff check app tests evals/benchmark_retrieval.py scripts/load_test.py --select F
+      - name: Run offline answer, retrieval and concurrency checks
+        run: |
+          python -m app.bootstrap --index
+          python evals/run_regression.py --output .local/evidence/cloud/regression.json
+          python evals/run_chatbot_checks.py --output-dir .local/evidence/cloud
+          python evals/benchmark_retrieval.py
+          python scripts/load_test.py --requests 20 --workers 2
+      - name: Record bounded verification scope
+        run: |
+          printf '%s\n' 'Offline candidate checks passed. No live LLM, generated code, stored artifacts, or paid runner was used.' >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    needs: [plan, validate]
+    if: needs.plan.outputs.active == 'true' && needs.validate.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Recheck live approval and fast-forward only the verified branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_SHA: ${{ needs.plan.outputs.candidate_sha }}
+          PLAN_DIGEST: ${{ needs.plan.outputs.plan_digest }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && !inputs.publish }}
+        run: |
+          if [ "$DRY_RUN" = 'true' ]; then
+            python scripts/cloud_release.py publish --expected-sha "$CANDIDATE_SHA" --plan-digest "$PLAN_DIGEST" --dry-run
+          else
+            python scripts/cloud_release.py publish --expected-sha "$CANDIDATE_SHA" --plan-digest "$PLAN_DIGEST"
+          fi
+
+  stop-after-window:
+    needs: plan
+    if: needs.plan.outputs.expired == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Disable only this expired schedule
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/cloud_release.py stop
