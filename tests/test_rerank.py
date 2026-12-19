@@ -26,7 +26,7 @@ def test_reranker_preserves_metadata_and_stable_ties(monkeypatch):
     assert not original[0].rerank_score
 
 
-@pytest.mark.parametrize("bad", [[float("nan"), 2], [2]])
+@pytest.mark.parametrize("bad", [[float("nan"), 2], [2], [None, 2]])
 def test_invalid_scores_fall_back_without_fabricating_scores(monkeypatch, bad):
     monkeypatch.setattr(
         "app.rerank.load_model", lambda: SimpleNamespace(predict=lambda *a, **k: bad)

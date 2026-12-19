@@ -3,6 +3,11 @@
 import re
 
 
+def chat_markdown(text):
+    """Keep text styling but disable untrusted Markdown links and automatic image loads."""
+    return text.replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
+
+
 def clean_answer(answer, sources=()):
     text = re.sub(r"(?m)^\s{0,3}#{1,6}\s+", "", answer.strip())
     references = set()

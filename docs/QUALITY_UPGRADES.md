@@ -151,7 +151,7 @@ by the evaluator. Fixtures are synthetic development data authored during this
 work, not an independent or blind holdout. A truly independent set still needs
 human authors/reviewers. Historical Ragas judge results are unchanged.
 
-The full local suite passed 277 tests. Existing 52 RAG cases, 39 conversation
+The full local suite passed 291 tests. Existing 52 RAG cases, 39 conversation
 turns and 15 original behavior checks passed on the expanded corpus. See
 [challenge results](../evals/results/quality.json) and
 [regression results](../evals/results/quality-regression.json).
@@ -179,8 +179,29 @@ remain private and ignored.
 
 Ruff's Python error checks, dependency consistency and frozen-fixture validation
 also passed locally. The updated Docker image was not rebuilt: the local Docker
-daemon was not running. No remote CI result or cloud deployment is claimed for
-this unpushed increment.
+daemon was not running. No cloud deployment is claimed. Release CI outcomes are
+reported separately in GitHub Actions, not inferred from local test results.
+
+## Pre-Publication Review
+
+The review added regression coverage and fixed these edge cases before publishing:
+
+- Reject whitespace-only claims and supporting quotes instead of labeling them source-validated.
+- Escape Markdown link/image syntax in untrusted chat, source and review text so
+  answers cannot automatically load an external tracking image. Ordinary emphasis
+  remains available; documents still use authorized download controls. HTML rendering
+  remains disabled for these messages.
+- Reject broken metadata symlinks, not just links with an existing target.
+- Clarify malformed as-of dates before document listing. An as-of day is separate
+  from the reporting year and can replace the prior day in a follow-up.
+- Support explicitly dated historical document listings/downloads through the API,
+  while keeping current account and document authorization authoritative.
+- Preserve the original authorized ranking when reranker output contains a nonnumeric value.
+
+The final local suite passed 291 tests plus nine subtests. Existing users, logs and
+private configuration were not changed during this review. Public-file and full
+reachable-history scans run again as publication gates; their exact historical
+synthetic-demo exception does not exempt private runtime accounts or API keys.
 
 ## Still Deliberately Deferred
 

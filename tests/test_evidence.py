@@ -53,6 +53,17 @@ def test_clarification_is_not_rendered_as_supported_fact():
         validate_answer(json.dumps(dict(status="answer", claims=[], follow_up="")), PASSAGES)
 
 
+@pytest.mark.parametrize("field", ["quote", "claim"])
+def test_blank_support_or_claim_cannot_be_labeled_source_validated(field):
+    value = json.loads(payload())
+    if field == "quote":
+        value["claims"][0]["references"][0]["quote"] = " \t\n  "
+    else:
+        value["claims"][0]["text"] = " \t\n  "
+    with pytest.raises(ValueError):
+        validate_answer(json.dumps(value), PASSAGES)
+
+
 def test_extractive_quotes_are_literal_and_do_not_fabricate_evidence():
     assert extractive_evidence(PASSAGES[0]["text"], PASSAGES)[0]["source_id"] == "E1"
     assert not extractive_evidence("Salary was USD 99999.", PASSAGES)

@@ -1,5 +1,6 @@
 import pytest
-from app.presentation import clean_answer, filter_documents
+from markdown_it import MarkdownIt
+from app.presentation import chat_markdown, clean_answer, filter_documents
 from app.rag import RetrievedSource
 
 
@@ -30,3 +31,17 @@ def test_document_filters_are_case_insensitive_and_composable():
     files = [source(), source("Marketing Plan", None, "marketing", "md")]
     assert filter_documents(files, "HANDBOOK", "company", ".pdf") == [files[0]]
     assert filter_documents(files, "absent") == []
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        "![tracking](https://example.invalid/pixel)",
+        r"\![tracking](https://example.invalid/pixel)",
+        "![tracking][ref]\n\n[ref]: https://example.invalid/pixel",
+    ],
+)
+def test_untrusted_markdown_cannot_load_media_or_hide_links(payload):
+    rendered = MarkdownIt("commonmark").render(chat_markdown("**Answer**\n\n" + payload))
+    assert "<img" not in rendered and "<a " not in rendered
+    assert "https://example.invalid" in rendered and "<strong>Answer</strong>" in rendered

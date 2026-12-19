@@ -608,6 +608,12 @@ class RagService:
                 usage=None,
             )
 
+        query = plan.query
+        try:
+            query_as_of(query)
+        except ValueError:
+            return self._clarify(question, user, plan, "Which as-of date do you mean? Use one valid YYYY-MM-DD date.")
+
         if is_document_listing_request(question):
             retrieval = self.list_documents(question, user)
             answer = format_document_list(retrieval.sources)
@@ -630,11 +636,6 @@ class RagService:
                 denied_source_count=retrieval.denied_source_count,
             )
 
-        query = plan.query
-        try:
-            query_as_of(query)
-        except ValueError:
-            return self._clarify(question, user, plan, "Which as-of date do you mean? Use one valid YYYY-MM-DD date.")
         if plan.ambiguous_period:
             return self._clarify(question, user, plan,
                                  "Which single quarter and year should I use? Please choose one reporting period at a time.")

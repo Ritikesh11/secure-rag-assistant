@@ -22,7 +22,7 @@ from app.rag import RagService, RetrievedSource, is_document_listing_request
 from app.rbac import Classification, UserProfile, load_user_records
 from app.storage import SQLiteStore
 from app.history import ChatHistory, ConversationNotFound
-from app.presentation import clean_answer, filter_documents
+from app.presentation import chat_markdown, clean_answer, filter_documents
 from app.quota import ChatRateLimited
 
 
@@ -360,9 +360,9 @@ def _render_reviews(settings, actor):
     if not reviews:
         st.caption("No matching reviews.")
     for row in reviews:
-        with st.expander(f"#{row['id']} | {row['question'][:90]}"):
+        with st.expander(chat_markdown(f"#{row['id']} | {row['question'][:90]}")):
             st.caption(f"{row['status']} | Request {row['request_id']}")
-            st.write(row["answer"])
+            st.markdown(chat_markdown(row["answer"]))
             st.text(row["reason"] or "No additional feedback.")
             st.dataframe(row["sources"], use_container_width=True)
             with st.form(f"review_form_{row['id']}"):
@@ -401,14 +401,14 @@ def _render_source_download(
         return
     title = _source_title(source)
     details, actions = st.columns([3, 1], vertical_alignment="center") if compact else (st, st)
-    details.markdown(f"**{title}**")
+    details.markdown(f"**{chat_markdown(title)}**")
     details.caption(f"{source.department} / {source.classification}")
     if source.evidence_id:
         details.caption(source.evidence_id)
     if source.version:
-        details.caption(f"v{source.version} | {source.status} | {source.effective_from} | {source.owner}")
+        details.caption(chat_markdown(f"v{source.version} | {source.status} | {source.effective_from} | {source.owner}"))
     if source.page:
-        details.caption(f"{title} | Page {source.page}")
+        details.caption(chat_markdown(f"{title} | Page {source.page}"))
 
     if source.distance is not None and user.can_view_monitoring:
         details.caption(f"Retrieval distance: {source.distance:.3f}")
@@ -452,7 +452,7 @@ def _render_chat(user: UserProfile, service: RagService, settings) -> None:
     for message_index, message in enumerate(st.session_state.messages):
         with st.chat_message(message["role"]):
             sources = [RetrievedSource(**source) for source in message.get("sources", [])]
-            st.markdown(clean_answer(message["content"], sources))
+            st.markdown(chat_markdown(clean_answer(message["content"], sources)))
             if message["role"] == "assistant":
                 if message.get("mode"):
                     label = (
@@ -480,8 +480,8 @@ def _render_chat(user: UserProfile, service: RagService, settings) -> None:
                                 label += f" | Page {item['page']}"
                             if item.get("version"):
                                 label += f" | v{item['version']}"
-                            st.caption(label)
-                            st.write(item["claim"])
+                            st.caption(chat_markdown(label))
+                            st.markdown(chat_markdown(item["claim"]))
                             st.text(item["quote"])
                 if sources:
                     source_label = "Source documents"
@@ -491,7 +491,7 @@ def _render_chat(user: UserProfile, service: RagService, settings) -> None:
                         source_label = f"Source: {_source_title(sources[0])}"
                         if sources[0].page:
                             source_label += f" | Page {sources[0].page}"
-                    with st.expander(source_label, expanded=message.get("listing", False)):
+                    with st.expander(chat_markdown(source_label), expanded=message.get("listing", False)):
                         for source_index, source in enumerate(sources):
                             _render_source_download(
                                 source,
@@ -533,7 +533,7 @@ def _render_chat(user: UserProfile, service: RagService, settings) -> None:
 def _submit_question(question, user, service, settings):
     st.session_state.messages.append({"role": "user", "content": question})
     with st.chat_message("user"):
-        st.markdown(question)
+        st.markdown(chat_markdown(question))
     with st.spinner("Searching company knowledge..."):
         try:
             saved = ChatHistory(settings)

@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 AS_OF = re.compile(r"\bas of\s+(\d{4}-\d{2}-\d{2})\b", re.I)
+AS_OF_MARKER = re.compile(r"\bas of\b", re.I)
 
 
 class DocumentPolicy(BaseModel):
@@ -37,9 +38,11 @@ def policy_path(path):
 
 def policy_metadata(path):
     sidecar = policy_path(path)
+    if sidecar.is_symlink():
+        raise ValueError("Invalid document metadata file.")
     if not sidecar.exists():
         return {}
-    if sidecar.is_symlink() or sidecar.stat().st_size > 16384:
+    if sidecar.stat().st_size > 16384:
         raise ValueError("Invalid document metadata file.")
     try:
         policy = DocumentPolicy.model_validate(json.loads(sidecar.read_text(encoding="utf-8")))
@@ -52,6 +55,8 @@ def policy_metadata(path):
 
 def query_as_of(question):
     values = AS_OF.findall(question)
+    if len(values) != len(AS_OF_MARKER.findall(question)):
+        raise ValueError("Use one valid as-of date in YYYY-MM-DD format.")
     if len(set(values)) > 1:
         raise ValueError("Choose one as-of date.")
     return date.fromisoformat(values[0]) if values else None

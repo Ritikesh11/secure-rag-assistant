@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from app.guardrails import normalize_domain_term
 from app.rbac import requested_departments
+from app.versions import AS_OF, without_as_of
 
 MAX_QUERY_CHARS = 2400
 ORDINALS = {
@@ -143,19 +144,18 @@ def quarter(text):
 
 
 def year(text):
-    match = re.search(r"\b(?:19|20)\d{2}\b", text)
+    match = re.search(r"\b(?:19|20)\d{2}\b", without_as_of(text))
     return match[0] if match else None
 
 
 def multiple_periods(text):
+    text = without_as_of(text)
     quarters = {quarter(match[0]) for match in re.finditer(QUARTER_PATTERN, text, re.I)}
     years = set(re.findall(r"\b(?:19|20)\d{2}\b", text))
     return len(quarters) > 1 or len(years) > 1
 
 
 def period_matches(question, source):
-    from app.versions import without_as_of
-
     question = without_as_of(question)
     if multiple_periods(question):
         return False
@@ -285,10 +285,14 @@ def resolve_question(question, user, history=None):
     )
     if followup:
         query = selected["query"] if selected else prior_query
+        if AS_OF.search(raw):
+            query = without_as_of(query)
         if quarter(raw):
             query = re.sub(QUARTER_PATTERN, "", query, flags=re.I)
         if year(raw):
-            query = re.sub(r"\b(?:19|20)\d{2}\b", "", query)
+            dates = AS_OF.findall(query)
+            query = re.sub(r"\b(?:19|20)\d{2}\b", "", without_as_of(query))
+            query += "".join(" as of " + day for day in dates)
         if selected:
             selection_terms = terms(selected["label"]) | set(ORDINALS) | set(QUARTER_WORDS)
             selection_terms |= {quarter(raw).lower() if quarter(raw) else "", year(raw)}

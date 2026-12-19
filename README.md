@@ -242,7 +242,7 @@ HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 python evals/benchmark_retrieval.py
 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 python scripts/load_test.py --requests 40 --workers 4
 ```
 
-The integrated local suite passes 277 tests: 256 application tests and 21 cloud
+The integrated local suite passes 291 tests: 270 application tests and 21 cloud
 release-control tests. Coverage includes migration, hybrid search, API sessions,
 request limits, timing, permission-aware chat history and conversational clarification. The earlier SQL
 persistence release passed 127 tests.

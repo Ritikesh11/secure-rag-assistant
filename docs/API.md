@@ -69,6 +69,12 @@ Admin document upload accepts optional `version_metadata` as a JSON form field.
 Its fields are documented in [quality upgrades](QUALITY_UPGRADES.md); it cannot
 change department/classification. New version files never overwrite old files.
 
+`GET /documents?as_of=2025-06-01` lists the effective historical versions.
+Use the same `as_of` query parameter on `GET /documents/{id}` to download one.
+Without a date, these routes expose only current eligible documents. Dates are
+validated; a historical date does not bypass current RBAC or session revocation,
+and drafts never become downloadable through these routes.
+
 ## Routes
 
 | Route | Access | Purpose |

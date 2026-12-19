@@ -68,7 +68,7 @@ def rerank_sources(question, sources, mode="off"):
             "applied",
             (perf_counter() - start) * 1000,
         )
-    except (OSError, RuntimeError, ValueError, ImportError):
+    except (OSError, RuntimeError, ValueError, TypeError, OverflowError, ImportError):
         return sources, "unavailable", (perf_counter() - start) * 1000
 
 

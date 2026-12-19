@@ -16,7 +16,7 @@ class Reference(BaseModel):
 
 
 class Claim(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     text: str = Field(min_length=1, max_length=1200)
     references: list[Reference] = Field(min_length=1, max_length=4)
 
@@ -71,7 +71,7 @@ def validate_answer(content, passages):
         for reference in claim.references:
             source = by_id.get(reference.source_id)
             quote = normalize(reference.quote)
-            if not source or quote not in normalize(source["text"]):
+            if not source or len(quote) < 5 or quote not in normalize(source["text"]):
                 raise ValueError("The claimed supporting quote is not in supplied context.")
             identifiers.append(reference.source_id)
             evidence.append(

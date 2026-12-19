@@ -5,6 +5,7 @@ import io
 import anyio
 from contextlib import asynccontextmanager
 from dataclasses import asdict
+from datetime import date
 from pathlib import Path
 from time import perf_counter
 from typing import Annotated, Literal
@@ -289,12 +290,14 @@ def create_app(settings=None, service=None):
         return Response(status_code=204)
 
     @app.get("/documents", tags=["Documents"])
-    def documents(user=Depends(actor)):
-        return [document_info(s) for s in app.state.service.list_documents("", user).sources]
+    def documents(as_of: date | None = None, user=Depends(actor)):
+        query = "as of " + as_of.isoformat() if as_of else ""
+        return [document_info(s) for s in app.state.service.list_documents(query, user).sources]
 
     @app.get("/documents/{identifier}", tags=["Documents"])
-    def download(identifier: str, user=Depends(actor)):
-        source = next((s for s in app.state.service.list_documents("", user).sources if document_id(s) == identifier), None)
+    def download(identifier: str, as_of: date | None = None, user=Depends(actor)):
+        query = "as of " + as_of.isoformat() if as_of else ""
+        source = next((s for s in app.state.service.list_documents(query, user).sources if document_id(s) == identifier), None)
         if source:
             path = Path(source.source).resolve()
             roots = [settings.sample_docs_dir.resolve(), settings.upload_dir.resolve()]

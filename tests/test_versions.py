@@ -3,7 +3,12 @@ import json
 from datetime import date
 
 import pytest
+from fastapi.testclient import TestClient
 
+from app.admin import deactivate_user
+from app.api import create_app
+from app.demo import DEMO_PASSWORDS
+from app.dialogue import period_matches, resolve_question, year
 from app.history import ChatHistory, ConversationNotFound
 from app.ingest import chunks_for_file, parse_metadata
 from app.rag import RagResponse, RagService
@@ -128,3 +133,71 @@ def test_sidecar_symlinks_are_rejected(isolated_runtime, tmp_path):
     policy_path(path).symlink_to(outside)
     with pytest.raises(ValueError, match="metadata"):
         parse_metadata(path)
+
+
+def test_broken_sidecar_symlinks_fail_closed(isolated_runtime, tmp_path):
+    path = document(isolated_runtime, "one", 1, "2020-01-01")
+    policy_path(path).unlink()
+    policy_path(path).symlink_to(tmp_path / "missing-metadata.json")
+    with pytest.raises(ValueError, match="metadata"):
+        parse_metadata(path)
+
+
+@pytest.mark.parametrize("phrase", ["as of 2025-6-1", "as of December 2025"])
+def test_unsupported_as_of_format_does_not_silently_use_current_version(phrase):
+    with pytest.raises(ValueError):
+        query_as_of("Recording policy " + phrase)
+
+
+@pytest.mark.parametrize("value", ["2025-99-01", "2025-6-1"])
+def test_document_listing_clarifies_invalid_as_of_date(isolated_runtime, value):
+    response = RagService(isolated_runtime).ask("Show company documents as of " + value, MAYA)
+    assert response.dialogue["response_type"] == "clarification"
+    assert not response.sources and not response.usage and "YYYY-MM-DD" in response.answer
+
+
+def test_as_of_day_is_not_a_second_reporting_year():
+    query = "Q2 2026 revenue as of 2025-12-01"
+    plan = resolve_question(query, DEMO_USERS["priya.finance@northstar.local"])
+    source = type(
+        "Source", (), {"title": "Q2 2026 Financial Report", "text": "Revenue was USD 19.1M."}
+    )()
+    assert year("customer export as of 2025-06-01") is None
+    assert not plan.ambiguous_period and period_matches(query, source)
+
+
+def test_followup_as_of_date_replaces_previous_date():
+    state = resolve_question("customer export as of 2025-06-01", MAYA).state()
+    plan = resolve_question("as of 2026-06-01", MAYA, [{"role": "assistant", "dialogue": state}])
+    assert plan.followup and query_as_of(plan.query) == date(2026, 6, 1)
+    assert "2025-06-01" not in plan.query
+
+
+def test_historical_api_downloads_preserve_version_and_current_authorization(isolated_runtime):
+    old = document(isolated_runtime, "old", 1, "2020-01-01", status="archived", until="2026-01-01")
+    private = document(isolated_runtime, "private", 2, "2026-01-01", classification="restricted")
+    draft = document(isolated_runtime, "draft", 3, "2020-01-01", status="draft")
+    future = document(isolated_runtime, "future", 4, "2099-01-01")
+    with TestClient(create_app(isolated_runtime)) as client:
+        result = client.post(
+            "/auth/login", json={"email": MAYA.email, "password": DEMO_PASSWORDS[MAYA.email]}
+        )
+        headers = {"Authorization": "Bearer " + result.json()["access_token"]}
+        params = {"as_of": "2025-06-01"}
+        assert client.get("/documents", headers=headers).json() == []
+        documents = client.get("/documents", headers=headers, params=params).json()
+        assert len(documents) == 1 and documents[0]["version"] == 1
+        url = "/documents/" + documents[0]["id"]
+        assert client.get(url, headers=headers).status_code == 404
+        assert client.get(url, headers=headers, params=params).content == old.read_bytes()
+        assert client.get(url, headers=headers, params={"as_of": "2025-99-01"}).status_code == 422
+        for path in (private, draft, future):
+            identifier = hashlib.sha256(str(path.resolve()).encode()).hexdigest()
+            assert (
+                client.get("/documents/" + identifier, headers=headers, params=params).status_code
+                == 404
+            )
+        deactivate_user(
+            isolated_runtime.db_path, MAYA.email, actor=DEMO_USERS["arjun.admin@northstar.local"]
+        )
+        assert client.get(url, headers=headers, params=params).status_code == 401
