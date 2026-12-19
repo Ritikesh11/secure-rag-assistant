@@ -48,6 +48,16 @@ class Question(Input):
 
 class Rating(Input):
     rating: Literal["helpful", "needs_work"]
+    reason: str = Field(default="", max_length=1000)
+
+
+class FeedbackDetails(Input):
+    reason: str = Field(min_length=1, max_length=1000)
+
+
+class ReviewUpdate(Input):
+    status: Literal["open", "triaged", "resolved"]
+    notes: str = Field(default="", max_length=2000)
 
 
 class UserEdit(Input):
@@ -129,7 +139,10 @@ def document_id(source):
 def document_info(source):
     return {"id": document_id(source), "title": source.title,
             "filename": Path(source.source).name, "department": source.department,
-            "classification": source.classification, "page": source.page}
+            "classification": source.classification, "page": source.page,
+            "version": source.version, "owner": source.owner, "status": source.status,
+            "evidence_id": source.evidence_id,
+            "effective_from": source.effective_from, "effective_until": source.effective_until}
 
 
 def create_app(settings=None, service=None):
@@ -148,6 +161,11 @@ def create_app(settings=None, service=None):
     app.state.settings = settings
     app.state.service = service or RagService(settings)
     app.add_middleware(RequestEnvelope, settings=settings)
+    from app.quota import ChatRateLimited
+
+    @app.exception_handler(ChatRateLimited)
+    async def chat_rate_limit(request, exc):
+        return JSONResponse({"detail": "Too many chat requests."}, 429, headers={"Retry-After": "60"})
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request, exc):
@@ -239,6 +257,7 @@ def create_app(settings=None, service=None):
                 "request_id": response.request_id, "timings": response.timings,
                 "conversation_id": conversation, "turn_id": turn,
                 "response_type": response.dialogue.get("response_type", "answer"),
+                "evidence": response.usage.evidence if response.usage else [],
                 "options": [o["label"] for o in response.dialogue.get("options", [])]}
 
     @app.get("/conversations", tags=["Chat"])
@@ -262,7 +281,12 @@ def create_app(settings=None, service=None):
 
     @app.post("/conversations/{identifier}/turns/{turn_id}/feedback", tags=["Chat"])
     def feedback(identifier: str, turn_id: int, body: Rating, user=Depends(actor)):
-        return {"saved": ChatHistory(settings).feedback(identifier, turn_id, user, body.rating)}
+        return {"saved": ChatHistory(settings).feedback(identifier, turn_id, user, body.rating, body.reason)}
+
+    @app.put("/conversations/{identifier}/turns/{turn_id}/feedback/reason", status_code=204, tags=["Chat"])
+    def feedback_details(identifier: str, turn_id: int, body: FeedbackDetails, user=Depends(actor)):
+        ChatHistory(settings).feedback_reason(identifier, turn_id, user, body.reason)
+        return Response(status_code=204)
 
     @app.get("/documents", tags=["Documents"])
     def documents(user=Depends(actor)):
@@ -280,11 +304,21 @@ def create_app(settings=None, service=None):
 
     @app.post("/admin/documents", status_code=201, tags=["Administration"])
     def upload(file: Annotated[UploadFile, File()], department: Annotated[str, Form()],
-               classification: Annotated[str, Form()], user=Depends(admin)):
+               classification: Annotated[str, Form()], version_metadata: Annotated[str | None, Form()] = None,
+               user=Depends(admin)):
+        import json
+
+        try:
+            if version_metadata and len(version_metadata) > 16384:
+                raise ValueError()
+            metadata = json.loads(version_metadata) if version_metadata else None
+        except ValueError as exc:
+            raise ValueError("Invalid document version metadata.") from exc
         content = file.file.read(10*1024*1024+1)
         buffer = io.BytesIO(content)
         buffer.name = file.filename or "document.txt"
-        path, chunks = upload_and_index(settings, buffer, department, classification, actor=user)
+        path, chunks = upload_and_index(settings, buffer, department, classification, actor=user,
+                                        version_metadata=metadata)
         return {"filename": path.name, "chunks": chunks}
 
     @app.get("/admin/users", tags=["Administration"])
@@ -320,6 +354,31 @@ def create_app(settings=None, service=None):
         if not user.can_view_monitoring:
             raise HTTPException(403, "Monitoring access required.")
         return performance_summary(settings)
+
+    @app.get("/admin/reviews", tags=["Administration"])
+    def reviews(status: Literal["open", "triaged", "resolved", "all"] = "open", user=Depends(admin)):
+        from app.reviews import ReviewQueue
+
+        return ReviewQueue(settings).list(user, status)
+
+    @app.patch("/admin/reviews/{identifier}", status_code=204, tags=["Administration"])
+    def review_update(identifier: int, body: ReviewUpdate, user=Depends(admin)):
+        from app.reviews import ReviewQueue
+
+        try:
+            ReviewQueue(settings).update(user, identifier, body.status, body.notes)
+        except LookupError:
+            raise HTTPException(404, "Review not found.") from None
+        return Response(status_code=204)
+
+    @app.get("/admin/reviews/{identifier}/regression", tags=["Administration"])
+    def review_candidate(identifier: int, user=Depends(admin)):
+        from app.reviews import ReviewQueue
+
+        try:
+            return ReviewQueue(settings).candidate(user, identifier)
+        except LookupError:
+            raise HTTPException(404, "Review not found.") from None
 
     return app
 

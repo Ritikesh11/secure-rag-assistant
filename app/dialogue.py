@@ -154,6 +154,9 @@ def multiple_periods(text):
 
 
 def period_matches(question, source):
+    from app.versions import without_as_of
+
+    question = without_as_of(question)
     if multiple_periods(question):
         return False
     wanted_quarter, wanted_year = quarter(question), year(question)
@@ -378,6 +381,7 @@ def natural_fragment(text):
             "summarise",
             "explain",
             "overview",
+            "who", "when", "where", "why", "can", "could", "does", "do", "did",
         }
     )
 

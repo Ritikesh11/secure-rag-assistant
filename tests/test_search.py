@@ -57,7 +57,7 @@ def test_existing_v1_database_upgrades_without_losing_accounts_or_events(isolate
     before = store.load_users()
     with store.connection(write=True) as db:
         db.execute("DROP TABLE search_chunks")
-        for table in ["api_sessions", "rate_windows", "request_metrics", "conversation_turns", "conversations"]:
+        for table in ["answer_reviews", "generation_quotas", "api_sessions", "rate_windows", "request_metrics", "conversation_turns", "conversations"]:
             db.execute(f"DROP TABLE {table}")
         db.execute("PRAGMA user_version = 1")
     reopened = SQLiteStore(store.path)

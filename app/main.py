@@ -23,6 +23,7 @@ from app.rbac import Classification, UserProfile, load_user_records
 from app.storage import SQLiteStore
 from app.history import ChatHistory, ConversationNotFound
 from app.presentation import clean_answer, filter_documents
+from app.quota import ChatRateLimited
 
 
 def _login_view() -> UserProfile | None:
@@ -323,6 +324,13 @@ def _render_admin(settings) -> None:
         [item.value for item in Classification],
         index=1,
     )
+    with st.expander("Version details"):
+        family = st.text_input("Document family key", key="upload_family")
+        version = st.number_input("Version", min_value=1, max_value=100000, value=1, step=1)
+        owner = st.text_input("Document owner", value="Operations")
+        effective = st.date_input("Effective from")
+        until = st.date_input("Effective until (exclusive)", value=None)
+        lifecycle = st.selectbox("Document status", ["active", "archived", "draft"])
     if st.button("Save and index document", disabled=uploaded_file is None):
         try:
             path, count = upload_and_index(
@@ -331,11 +339,47 @@ def _render_admin(settings) -> None:
                 department=doc_department,
                 classification=doc_classification,
                 actor=actor,
+                version_metadata=dict(document_key=family, version=int(version), owner=owner,
+                    effective_from=effective, effective_until=until, status=lifecycle) if family else None,
             )
             st.success(f"Saved {path.name}; indexed {count} chunks from this document.")
             st.info("Ask for the document by title, topic, department, or file name.")
         except (ValueError, RuntimeError, PermissionError) as exc:
             st.error(str(exc))
+    _render_reviews(settings, actor)
+
+
+def _render_reviews(settings, actor):
+    import json
+    from app.reviews import ReviewQueue
+
+    st.subheader("Answer Review")
+    status = st.selectbox("Review status", ["open", "triaged", "resolved", "all"])
+    queue = ReviewQueue(settings)
+    reviews = queue.list(actor, status)
+    if not reviews:
+        st.caption("No matching reviews.")
+    for row in reviews:
+        with st.expander(f"#{row['id']} | {row['question'][:90]}"):
+            st.caption(f"{row['status']} | Request {row['request_id']}")
+            st.write(row["answer"])
+            st.text(row["reason"] or "No additional feedback.")
+            st.dataframe(row["sources"], use_container_width=True)
+            with st.form(f"review_form_{row['id']}"):
+                state = st.selectbox("Status", ["open", "triaged", "resolved"],
+                    index=["open", "triaged", "resolved"].index(row["status"]), key=f"review_state_{row['id']}")
+                notes = st.text_area("Review notes", value=row["notes"], max_chars=2000)
+                submitted = st.form_submit_button("Save review", icon=":material/save:")
+            if submitted:
+                try:
+                    queue.update(actor, row["id"], state, notes)
+                    st.toast("Review saved.")
+                    st.rerun()
+                except (ValueError, PermissionError) as exc:
+                    st.error(str(exc))
+            st.download_button("Export regression candidate", json.dumps(queue.candidate(actor, row["id"]), indent=2),
+                file_name=f"review-{row['id']}-candidate.json", mime="application/json",
+                key=f"review_export_{row['id']}", icon=":material/download:")
 
 
 def _source_title(source: RetrievedSource) -> str:
@@ -359,6 +403,10 @@ def _render_source_download(
     details, actions = st.columns([3, 1], vertical_alignment="center") if compact else (st, st)
     details.markdown(f"**{title}**")
     details.caption(f"{source.department} / {source.classification}")
+    if source.evidence_id:
+        details.caption(source.evidence_id)
+    if source.version:
+        details.caption(f"v{source.version} | {source.status} | {source.effective_from} | {source.owner}")
     if source.page:
         details.caption(f"{title} | Page {source.page}")
 
@@ -413,13 +461,28 @@ def _render_chat(user: UserProfile, service: RagService, settings) -> None:
                         else "Local extractive answer"
                     )
                     if message.get("error_code"):
-                        label += " | Online model unavailable"
+                        label += " | " + {"daily_quota":"Daily model limit reached",
+                            "invalid_evidence":"Supporting quote validation failed",
+                            "empty_response":"Model returned an empty answer"}.get(
+                                message["error_code"], "Online model unavailable")
                     st.caption(label)
                 if user.can_view_monitoring and message.get("usage"):
                     usage = message["usage"]
                     st.caption(
                         f"Tokens: {usage['prompt_tokens'] + usage['completion_tokens']} | Estimated cost: ${usage['cost_usd']:.6f}"
                     )
+                evidence = (message.get("usage") or {}).get("evidence", [])
+                if evidence:
+                    with st.expander("Supporting passages"):
+                        for item in evidence:
+                            label = f"{item['source_id']} | {item['title']}"
+                            if item.get("page"):
+                                label += f" | Page {item['page']}"
+                            if item.get("version"):
+                                label += f" | v{item['version']}"
+                            st.caption(label)
+                            st.write(item["claim"])
+                            st.text(item["quote"])
                 if sources:
                     source_label = "Source documents"
                     if message.get("dialogue", {}).get("response_type") == "clarification":
@@ -453,6 +516,18 @@ def _render_chat(user: UserProfile, service: RagService, settings) -> None:
                         message["rated"] = True
                         st.toast("Feedback saved.")
                         st.rerun()
+                    if message.get("review") and identifier and message.get("turn_id"):
+                        with st.expander("Feedback details"):
+                            with st.form(f"feedback_details_{message['turn_id']}"):
+                                reason = st.text_area("What needs improvement?", value=message["review"]["reason"], max_chars=1000)
+                                submitted = st.form_submit_button("Save feedback details", icon=":material/save:")
+                            if submitted:
+                                try:
+                                    ChatHistory(settings).feedback_reason(identifier, message["turn_id"], user, reason)
+                                    st.toast("Feedback details saved.")
+                                    st.rerun()
+                                except ValueError as exc:
+                                    st.error(str(exc))
 
 
 def _submit_question(question, user, service, settings):
@@ -473,6 +548,10 @@ def _submit_question(question, user, service, settings):
         except (ConversationNotFound, PermissionError):
             _clear_chat()
             st.warning("Please start a new chat.")
+            return
+        except ChatRateLimited:
+            st.session_state.messages.pop()
+            st.warning("Too many chat requests. Please retry shortly.")
             return
         except Exception:
             st.session_state.messages.pop()

@@ -17,6 +17,13 @@ class Settings(BaseSettings):
     demo_mode: bool = False
     answer_mode: str = "auto"
     retrieval_mode: Literal["vector", "keyword", "hybrid"] = "hybrid"
+    rerank_mode: Literal["off", "cross_encoder"] = "off"
+    rerank_min_score: float = Field(default=0.0, ge=-20, le=20)
+    rerank_score_margin: float = Field(default=2.0, ge=0, le=20)
+    answer_format: Literal["text", "evidence"] = "text"
+    chat_requests_per_minute: int = Field(default=60, ge=1, le=10000)
+    live_generations_per_day: int = Field(default=100, ge=0, le=100000)
+    live_generations_global_per_day: int = Field(default=300, ge=0, le=100000)
     api_session_seconds: int = Field(default=3600, ge=60, le=86400)
     api_requests_per_minute: int = Field(default=60, ge=1, le=10000)
     api_logins_per_minute: int = Field(default=10, ge=1, le=1000)

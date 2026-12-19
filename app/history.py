@@ -35,13 +35,20 @@ class ChatHistory:
             any(path.is_relative_to(root) for root in roots)
             and path.is_file()
             and can_access_document(actor, source)
-            and can_access_document(actor, parse_metadata(path))
         ):
+            raise ConversationNotFound()
+        current = parse_metadata(path)
+        if not can_access_document(actor, current):
             raise ConversationNotFound()
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         if source.get("content_hash") and source["content_hash"] != digest:
             raise ConversationNotFound()
-        return {"source": str(path), "sha256": digest}
+        if source.get("metadata_hash", "") != current.get("metadata_hash", ""):
+            raise ConversationNotFound()
+        grant = {"source": str(path), "sha256": digest}
+        if current.get("metadata_hash"):
+            grant["metadata_hash"] = current["metadata_hash"]
+        return grant
 
     def _validate_turns(self, turns, actor):
         cache = {}
@@ -93,6 +100,8 @@ class ChatHistory:
     def load(self, identifier, actor):
         with self.store.connection() as connection:
             row, turns = self._conversation(connection, identifier, actor)
+            reviews = {r["turn_id"]: dict(r) for r in connection.execute(
+                "SELECT turn_id,reason,status FROM answer_reviews WHERE conversation_id=?", (identifier,))}
         messages = []
         for turn in turns:
             usage = json.loads(turn["usage_json"])
@@ -104,6 +113,7 @@ class ChatHistory:
                  "error_code": usage.get("error_code") if usage else None,
                  "listing": bool(turn["listing"]), "rated": bool(turn["rated"]),
                  "turn_id": turn["id"], "request_id": turn["request_id"],
+                 "review": reviews.get(turn["id"]),
                  "dialogue": json.loads(turn["dialogue_json"])},
             ])
         return {"id": row["id"], "title": row["title"], "messages": messages}
@@ -144,9 +154,11 @@ class ChatHistory:
             if not deleted:
                 raise ConversationNotFound()
 
-    def feedback(self, identifier, turn_id, actor, rating):
+    def feedback(self, identifier, turn_id, actor, rating, reason=""):
         if rating not in {"helpful", "needs_work"}:
             raise ValueError("Invalid feedback rating.")
+        if not isinstance(reason, str) or len(reason) > 1000:
+            raise ValueError("Feedback details must contain at most 1000 characters.")
         with self.store.connection(write=True) as connection:
             _, turns = self._conversation(connection, identifier, actor)
             turn = next((row for row in turns if row["id"] == turn_id), None)
@@ -159,4 +171,20 @@ class ChatHistory:
                 "question": turn["question"][:500], "answer": turn["answer"][:1000], "rating": rating,
             })
             connection.execute("UPDATE conversation_turns SET rated=1 WHERE id=?", (turn_id,))
+            if rating == "needs_work":
+                now = datetime.now(UTC).isoformat()
+                connection.execute("""INSERT INTO answer_reviews
+                    (conversation_id,turn_id,user_email,reason,created_at,updated_at) VALUES (?,?,?,?,?,?)""",
+                    (identifier, turn_id, actor.email, redact_pii(reason), now, now))
         return True
+
+    def feedback_reason(self, identifier, turn_id, actor, reason):
+        if not isinstance(reason, str) or not reason.strip() or len(reason) > 1000:
+            raise ValueError("Enter feedback details of 1-1000 characters.")
+        with self.store.connection(write=True) as db:
+            self._conversation(db, identifier, actor)
+            count = db.execute("""UPDATE answer_reviews SET reason=?, updated_at=?
+                WHERE conversation_id=? AND turn_id=? AND user_email=?""",
+                (redact_pii(reason), datetime.now(UTC).isoformat(), identifier, turn_id, actor.email)).rowcount
+            if not count:
+                raise ConversationNotFound()

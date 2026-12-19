@@ -15,7 +15,8 @@ from app.dialogue import (
 )
 from app.guardrails import check_question_scope, normalize_domain_term, redact_pii
 from app.ingest import SUPPORTED_SUFFIXES, parse_metadata, read_document_text, get_collection
-from app.llm import LlmAnswer, generate_answer
+from app.llm import LlmAnswer, generate_answer, expects_quantity
+from app.versions import query_as_of, requested_version, source_is_selected, version_selection
 from app.rbac import (
     UserProfile,
     build_chroma_filter,
@@ -36,6 +37,15 @@ class RetrievedSource:
     page: int | None = None
     chunk_id: str = ""
     content_hash: str = ""
+    metadata_hash: str = ""
+    document_key: str = ""
+    version: int = 0
+    owner: str = ""
+    effective_from: str = ""
+    effective_until: str = ""
+    status: str = "active"
+    rerank_score: float | None = None
+    evidence_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -54,6 +64,8 @@ class RagResponse:
 class RetrievalResult:
     sources: list[RetrievedSource]
     denied_source_count: int
+    rerank_status: str = "off"
+    rerank_ms: float = 0.0
 
 
 DOCUMENT_LIST_TERMS = r"(?:documents?|files?|pdfs?|sources?)"
@@ -151,6 +163,11 @@ def _compress_source_text(question: str, text: str, max_sentences: int = 2) -> s
         return text
 
     ranked.sort(key=lambda item: item[0], reverse=True)
+    if expects_quantity(question):
+        numeric = [item for item in ranked if re.search(r"\d", item[1])]
+        if numeric:
+            chosen = numeric[0]
+            ranked = [chosen] + [item for item in ranked if item != chosen]
     return " ".join(sentence for _, sentence in ranked[:max_sentences])
 
 
@@ -180,7 +197,7 @@ def _asks_for_catalog(question: str) -> bool:
     return "catalog" in terms or "document" in terms or is_document_listing_request(question)
 
 
-def filter_relevant_sources(question: str, sources: list[RetrievedSource]) -> list[RetrievedSource]:
+def filter_relevant_sources(question: str, sources: list[RetrievedSource], *, keep_all=False) -> list[RetrievedSource]:
     if not sources:
         return []
 
@@ -194,6 +211,8 @@ def filter_relevant_sources(question: str, sources: list[RetrievedSource]) -> li
     positive = [(source, score) for source, score in scored if score >= minimum]
     if not positive:
         return []
+    if keep_all:
+        return [source for source, _ in positive]
 
     best_score = max(score for _, score in positive)
     return [source for source, score in positive if score >= best_score]
@@ -270,7 +289,7 @@ class RagService:
         }
         if denied_departments and not (requested_departments(question) - denied_departments):
             return RetrievalResult([], len(denied_departments))
-        count = max(k, 20) if mode == "hybrid" else k
+        count = max(k, 20) if mode == "hybrid" or self.settings.rerank_mode != "off" else k
         dense = self._dense_candidates(question, user, count, chroma_filter) if mode != "keyword" else []
         lexical = []
         if mode != "vector":
@@ -302,10 +321,29 @@ class RagService:
             ranked = reciprocal_rank_fusion([dense, lexical], limit=count)
         else:
             ranked = dense if mode == "vector" else lexical
-        sources = [source for _, source in ranked]
+        selected = version_selection(self.settings, query_as_of(question))
+        sources = [source for _, source in ranked if source_is_selected(source, selected)]
+        wanted_version = requested_version(question)
+        if wanted_version:
+            sources = [s for s in sources if s.version == wanted_version]
+        if filter_sources and not _asks_for_catalog(question):
+            non_catalog = [s for s in sources if not _is_catalog_source(s)]
+            if non_catalog:
+                sources = non_catalog
+        from app.rerank import rerank_sources
+
+        sources, rerank_status, rerank_ms = rerank_sources(question, sources, self.settings.rerank_mode)
         if filter_sources:
-            sources = filter_relevant_sources(question, sources)
-        return RetrievalResult(sources[:k], len(denied_departments))
+            sources = [s for s in sources if period_matches(question, s)]
+            if rerank_status == "applied" and sources:
+                floor = max(self.settings.rerank_min_score,
+                            sources[0].rerank_score - self.settings.rerank_score_margin)
+                # Keep positively ranked managed procedures even when a summary/FAQ scores higher.
+                sources = [s for s in sources if s.rerank_score >= floor or
+                           (s.version and s.rerank_score >= self.settings.rerank_min_score)]
+        if filter_sources:
+            sources = filter_relevant_sources(question, sources, keep_all=rerank_status == "applied")
+        return RetrievalResult(sources[:k], len(denied_departments), rerank_status, rerank_ms)
 
     @staticmethod
     def _retrieved_source(document, metadata, chunk_id, distance=None):
@@ -317,6 +355,8 @@ class RagService:
             page=int(metadata["page"]) if metadata.get("page") else None,
             chunk_id=chunk_id,
             content_hash=str(metadata.get("content_hash", "")),
+            **{key: metadata[key] for key in ("metadata_hash", "document_key", "version", "owner",
+                "effective_from", "effective_until", "status") if key in metadata},
         )
 
     def _source_is_current(self, metadata, user):
@@ -325,7 +365,10 @@ class RagService:
         if not any(path.is_relative_to(root) for root in roots) or not path.is_file():
             return False
         try:
-            if not can_access_document(user, parse_metadata(path)):
+            current = parse_metadata(path)
+            if not can_access_document(user, current):
+                return False
+            if metadata.get("metadata_hash", "") != current.get("metadata_hash", ""):
                 return False
             expected = metadata.get("content_hash")
             return not expected or hashlib.sha256(path.read_bytes()).hexdigest() == expected
@@ -374,8 +417,9 @@ class RagService:
         if not sources:
             sources = self._list_indexed_documents(user, allowed_requested, requested)
 
+        selected = version_selection(self.settings, query_as_of(question))
         return RetrievalResult(
-            sources=_dedupe_sources(sources),
+            sources=[s for s in _dedupe_sources(sources) if source_is_selected(s, selected)],
             denied_source_count=denied_source_count,
         )
 
@@ -462,6 +506,8 @@ class RagService:
             classification=str(metadata.get("classification", "internal")),
             title=str(metadata.get("title", "")),
             content_hash=str(metadata.get("content_hash", "")),
+            **{key: metadata[key] for key in ("metadata_hash", "document_key", "version", "owner",
+                "effective_from", "effective_until", "status") if key in metadata},
         )
 
     def ask(self, question: str, user: UserProfile, *, history=None) -> RagResponse:
@@ -471,6 +517,13 @@ class RagService:
         start = perf_counter()
         status = "error"
         try:
+            from app.quota import ChatRateLimited
+            from app.sessions import allow_request
+
+            if user.active and not allow_request(self.settings, "chat:"+user.email,
+                                                 self.settings.chat_requests_per_minute):
+                status = "rate_limited"
+                raise ChatRateLimited("Too many chat requests. Please retry shortly.")
             response = self._answer(question, user, timings, history=history)
             status = "blocked" if response.blocked_reason else "ok"
             if not response.dialogue:
@@ -533,6 +586,10 @@ class RagService:
         conversational = scope.reason_code == "unknown" and (
             (plan.followup and contextual_fragment(question, history)) or natural_fragment(question)
         )
+        if scope.reason_code == "unknown" and not conversational:
+            # New company topics are discoverable without maintaining a question/keyword bank.
+            words = _terms(question)
+            conversational = any(words & _terms(s.title) for s in self.list_documents("", user).sources)
         if not scope.allowed and not conversational:
             append_audit_event(
                 self.settings.db_path,
@@ -574,12 +631,17 @@ class RagService:
             )
 
         query = plan.query
+        try:
+            query_as_of(query)
+        except ValueError:
+            return self._clarify(question, user, plan, "Which as-of date do you mean? Use one valid YYYY-MM-DD date.")
         if plan.ambiguous_period:
             return self._clarify(question, user, plan,
                                  "Which single quarter and year should I use? Please choose one reporting period at a time.")
         start = perf_counter()
         retrieval = self.retrieve(query, user)
         timings["retrieval_ms"] = (perf_counter() - start) * 1000
+        timings["rerank_ms"] = getattr(retrieval, "rerank_ms", 0.0)
         sources = [s for s in retrieval.sources if period_matches(query, s)]
         denied = retrieval.denied_source_count
         words = dialogue_terms(question) - {"company", "marketing", "finance", "hr", "engineering", "legal"}
@@ -642,25 +704,38 @@ class RagService:
                 denied_source_count=retrieval.denied_source_count,
                 dialogue=plan.state("clarification"),
             )
+        sources = [replace(s, evidence_id=f"E{i+1}") for i, s in enumerate(sources)]
         context = build_llm_context(plan.focus or query, sources, overview=plan.overview)
+        passages = [dict(source_id=s.evidence_id, title=s.title, page=s.page, version=s.version,
+                         text=s.text if plan.overview else _compress_source_text(plan.focus or query, s.text))
+                    for i, s in enumerate(sources)]
+        if self.settings.answer_format == "evidence":
+            context = "\n\n".join(
+                f"Evidence ID: {p['source_id']}\nTitle: {p['title']}\n"
+                f"Citation: {p['title']}" + (f", page {p['page']}" if p['page'] else "") +
+                (f"\nVersion: {p['version']}" if p['version'] else "") + "\n" + p['text'] for p in passages)
         start = perf_counter()
         llm_answer = generate_answer(
             query, context, user, self.settings,
             history=history if plan.followup else None, overview=plan.overview,
+            evidence_sources=passages,
         )
         timings["generation_ms"] = (perf_counter() - start) * 1000
+        if llm_answer.evidence:
+            used = {e["source_id"] for e in llm_answer.evidence}
+            sources = [s for s in sources if s.evidence_id in used]
         citations = sorted(
             {f"{source.title} (page {source.page})" for source in sources if source.page}
         )
         answer = llm_answer.answer
-        if citations:
+        if citations and llm_answer.response_type == "answer":
             answer += "\n\nSources: " + "; ".join(citations)
         append_audit_event(
             self.settings.db_path,
             make_audit_event(
                 user=user,
                 question=question,
-                status="answered",
+                status="clarification" if llm_answer.response_type == "clarification" else "answered",
                 source_count=len(sources),
                 denied_source_count=retrieval.denied_source_count,
                 sources=[source.source for source in sources],
@@ -672,5 +747,5 @@ class RagService:
             blocked_reason=None,
             usage=llm_answer,
             denied_source_count=retrieval.denied_source_count,
-            dialogue=plan.state(),
+            dialogue=plan.state(llm_answer.response_type),
         )

@@ -8,7 +8,7 @@ from contextlib import closing, contextmanager
 from copy import deepcopy
 from pathlib import Path
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 APPLICATION_ID = int.from_bytes(b"SRAG", "big")
 LOG_FIELDS = {
     "usage": (
@@ -228,6 +228,21 @@ class SQLiteStore:
             connection.execute("CREATE INDEX idx_turn_conversation ON conversation_turns(conversation_id, id)")
         if version < 5:
             connection.execute("ALTER TABLE conversation_turns ADD COLUMN dialogue_json TEXT NOT NULL DEFAULT '{}'")
+        if version < 6:
+            connection.execute("""CREATE TABLE generation_quotas (
+                bucket TEXT NOT NULL, day TEXT NOT NULL, count INTEGER NOT NULL CHECK(count >= 0),
+                PRIMARY KEY(bucket, day)
+            )""")
+            connection.execute("""CREATE TABLE answer_reviews (
+                id INTEGER PRIMARY KEY,
+                conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+                turn_id INTEGER NOT NULL UNIQUE REFERENCES conversation_turns(id) ON DELETE CASCADE,
+                user_email TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','triaged','resolved')),
+                notes TEXT NOT NULL DEFAULT '', reviewed_by TEXT,
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+            )""")
+            connection.execute("CREATE INDEX idx_review_status ON answer_reviews(status, updated_at)")
         connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
     def _load_users(self, connection):

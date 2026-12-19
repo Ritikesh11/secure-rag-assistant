@@ -341,6 +341,8 @@ def test_schema4_upgrade_preserves_every_existing_value(isolated_runtime):
     store = SQLiteStore(isolated_runtime.db_path)
     with store.connection(write=True) as db:
         db.execute("ALTER TABLE conversation_turns DROP COLUMN dialogue_json")
+        db.execute("DROP TABLE answer_reviews")
+        db.execute("DROP TABLE generation_quotas")
         db.execute("PRAGMA user_version=4")
         tables = [
             r[0]

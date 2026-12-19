@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import re
 
 from groq import Groq, APIError
@@ -28,6 +28,9 @@ class LlmAnswer:
     cost_usd: float
     mode: str = "live_llm"
     error_code: str | None = None
+    evidence: list[dict] = field(default_factory=list)
+    evidence_status: str = "not_requested"
+    response_type: str = "answer"
 
 
 FALLBACK_STOPWORDS = {
@@ -68,10 +71,16 @@ def _split_sentences(text: str) -> list[str]:
     cleaned = re.sub(r"Source: .+", "", text)
     cleaned = re.sub(r"Department: .+", "", cleaned)
     cleaned = re.sub(r"(?m)^(?:Title|Citation): .+", "", cleaned)
+    cleaned = re.sub(r"(?m)^(?:Evidence ID|Version): .+", "", cleaned)
     cleaned = re.sub(r"(?m)^\s*#{1,6}\s+.+$", "", cleaned)
     return [
         sentence.strip() for sentence in re.split(r"(?<=[.!?])\s+|\n+", cleaned) if sentence.strip()
     ]
+
+
+def expects_quantity(question):
+    return bool(re.search(r"\b(?:how\s+(?:many|much|long|soon)|limit|threshold|window|objective|rate|cost|margin|revenue|deadline)\b",
+                          question, re.I))
 
 
 def _fallback_answer(question: str, context: str, *, overview=False) -> str:
@@ -91,6 +100,11 @@ def _fallback_answer(question: str, context: str, *, overview=False) -> str:
     if not ranked_sentences:
         return "I do not have enough authorized information to answer that specific question."
 
+    if expects_quantity(question):
+        numeric = [item for item in ranked_sentences if re.search(r"\d", item[1])]
+        if numeric:
+            ranked_sentences = numeric
+
     ranked_sentences.sort(key=lambda item: item[0], reverse=True)
     best = ranked_sentences[0][0]
     selected = [sentence for score, sentence in ranked_sentences if score == best][:2]
@@ -102,8 +116,12 @@ def generate_answer(
     context: str,
     user: UserProfile,
     settings: Settings,
-    *, history=None, overview=False,
+    *, history=None, overview=False, evidence_sources=None,
 ) -> LlmAnswer:
+    from app.evidence import extractive_evidence, response_format, validate_answer
+
+    passages = evidence_sources or []
+    structured = settings.answer_format == "evidence" and bool(passages)
     safe_context = redact_pii(context)
     prompt = f"Role: {user.role}\nQuestion: {redact_pii(question)}\n\nAuthorized context:\n{safe_context}"
     if overview:
@@ -127,6 +145,15 @@ def generate_answer(
             continue
         messages.append({"role": message["role"], "content": redact_pii(message["content"])[:1200]})
     messages.append({"role": "user", "content": prompt})
+    if structured:
+        messages[0]["content"] += (
+            "\nReturn the requested JSON schema. Each claim needs references with an Evidence ID "
+            "and an exact supporting quote copied from the authorized context. Only include claims "
+            "that answer the specific question. A valid quote must actually support that claim. "
+            "For status answer, claims must be nonempty and follow_up MUST be an empty string. "
+            "If the exact question is not answered by context, use status clarification, empty claims, "
+            "and a useful follow_up question. Do not invent missing periods or values."
+        )
 
     if settings.answer_mode == "extractive" or not settings.groq_api_key:
         answer = _fallback_answer(question, safe_context, overview=overview)
@@ -144,15 +171,31 @@ def generate_answer(
                 "extractive",
             ),
         )
-        return LlmAnswer(answer, prompt_tokens, completion_tokens, cost, "extractive")
+        return LlmAnswer(answer, prompt_tokens, completion_tokens, cost, "extractive",
+                         evidence=extractive_evidence(answer, passages),
+                         evidence_status="extractive" if passages else "not_requested")
 
+    from app.quota import reserve_generation
+
+    if not reserve_generation(settings, user):
+        answer = _fallback_answer(question, safe_context, overview=overview)
+        append_usage_event(settings.db_path, UsageEvent(user.email, "local-extractive", 0, 0, 0.0,
+                                                       question, "quota_fallback", "daily_quota"))
+        return LlmAnswer(answer, 0, 0, 0.0, "quota_fallback", "daily_quota",
+                         extractive_evidence(answer, passages), "extractive")
     client = Groq(api_key=settings.groq_api_key, timeout=20, max_retries=0)
+    options = {}
+    if structured:
+        options["response_format"] = response_format()
+        if settings.groq_model.startswith("openai/gpt-oss-"):
+            options["reasoning_effort"] = "low"
     try:
         response = client.chat.completions.create(
             model=settings.groq_model,
             messages=messages,
             temperature=0.2,
-            max_tokens=800,
+            max_tokens=1600 if structured else 800,
+            **options,
         )
     except APIError as exc:
         code = str(getattr(exc, "status_code", "unavailable"))
@@ -161,20 +204,31 @@ def generate_answer(
             settings.db_path,
             UsageEvent(user.email, "local-extractive", 0, 0, 0.0, question, "fallback", code),
         )
-        return LlmAnswer(answer, 0, 0, 0.0, "fallback", code)
+        return LlmAnswer(answer, 0, 0, 0.0, "fallback", code,
+                         extractive_evidence(answer, passages), "extractive" if passages else "not_requested")
     content = (response.choices[0].message.content or "") if response.choices else ""
     usage = response.usage
     prompt_tokens = int(getattr(usage, "prompt_tokens", len(prompt.split())))
     completion_tokens = int(getattr(usage, "completion_tokens", len(content.split())))
     cost = estimate_cost_usd(settings.groq_model, prompt_tokens, completion_tokens)
     mode = "live_llm" if content.strip() else "fallback_after_api"
+    evidence, evidence_status, response_type, error_code = [], "not_requested", "answer", None
+    if content.strip() and structured:
+        try:
+            content, evidence, response_type = validate_answer(content, passages)
+            evidence_status = "source_validated" if evidence else "clarification"
+        except (ValueError, TypeError, KeyError):
+            content = _fallback_answer(question, safe_context, overview=overview)
+            evidence = extractive_evidence(content, passages)
+            mode, evidence_status, error_code = "fallback_after_api", "rejected", "invalid_evidence"
     if not content.strip():
         content = _fallback_answer(question, safe_context, overview=overview)
 
     append_usage_event(
         settings.db_path,
         UsageEvent(
-            user.email, settings.groq_model, prompt_tokens, completion_tokens, cost, question, mode
+            user.email, settings.groq_model, prompt_tokens, completion_tokens, cost, question, mode,
+            error_code or ("empty_response" if mode == "fallback_after_api" else None),
         ),
     )
 
@@ -184,5 +238,8 @@ def generate_answer(
         completion_tokens,
         cost,
         mode,
-        "empty_response" if mode == "fallback_after_api" else None,
+        error_code or ("empty_response" if mode == "fallback_after_api" else None),
+        evidence=evidence or extractive_evidence(content, passages),
+        evidence_status=evidence_status,
+        response_type=response_type,
     )

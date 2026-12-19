@@ -192,9 +192,20 @@ def save_uploaded_document(
 
 
 def upload_and_index(
-    settings, uploaded_file, department: str, classification: str, *, actor: UserProfile
+    settings, uploaded_file, department: str, classification: str, *, actor: UserProfile,
+    version_metadata: dict | None = None,
 ):
     from app.ingest import index_file, get_collection, source_key
+    from app.versions import DocumentPolicy, policy_path, version_selection
+    import json
+
+    require_admin(actor)
+    policy = None
+    if version_metadata is not None:
+        try:
+            policy = DocumentPolicy.model_validate(version_metadata)
+        except ValueError as exc:
+            raise ValueError("Invalid document version metadata.") from exc
 
     path = save_uploaded_document(
         settings.upload_dir,
@@ -204,7 +215,15 @@ def upload_and_index(
         actor=actor,
         sample_dir=settings.sample_docs_dir,
     )
+    sidecar_created = False
     try:
+        if policy_path(path).exists() or policy_path(path).is_symlink():
+            raise ValueError("Metadata already exists for that filename. Use a new filename.")
+        if policy is not None:
+            with policy_path(path).open("x", encoding="utf-8") as handle:
+                sidecar_created = True
+                json.dump(policy.model_dump(mode="json"), handle, indent=2)
+        version_selection(settings)
         collection = get_collection(settings)
         count = index_file(path, settings.upload_dir, collection, settings=settings)
         return path, count
@@ -221,6 +240,8 @@ def upload_and_index(
         except Exception:
             pass
         path.unlink(missing_ok=True)
+        if sidecar_created:
+            policy_path(path).unlink(missing_ok=True)
         raise RuntimeError(
             "Indexing failed; the new upload was rolled back. Retry after checking the index."
         ) from exc

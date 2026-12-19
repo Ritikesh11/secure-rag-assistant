@@ -46,6 +46,9 @@ def parse_metadata(path: Path) -> dict:
         metadata["department"] = path.parent.parent.name.lower()
     if metadata["department"] not in KNOWN_DEPARTMENTS:
         raise ValueError("Unknown document department.")
+    from app.versions import policy_metadata
+
+    metadata.update(policy_metadata(path))
     return metadata
 
 
@@ -147,6 +150,9 @@ def ingest(source_dir: Path, reset: bool = False, *, settings=None) -> int:
     for path in files:
         chunks_for_file(path, source_dir)
     settings = settings or get_settings()
+    from app.versions import version_selection
+
+    version_selection(settings)
     collection = get_collection(settings)
     if reset:
         existing = collection.get(include=[])["ids"]
