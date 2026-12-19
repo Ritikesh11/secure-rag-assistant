@@ -99,6 +99,11 @@ The browser walkthrough verified Maya's budget-to-spending flow and Priya's miss
 Q1-to-Q4 selection, both explicitly labeled local/extractive where generation occurred.
 No live Groq evaluation was run for this increment; the expired key was not used.
 
+That statement describes the initial conversation increment. A later local key
+refresh verified live answers. The [quality and evidence upgrade](QUALITY_UPGRADES.md)
+adds the expanded corpus, optional reranking, version selection, validated quotes,
+feedback review and shared quotas, with separate recorded results and limitations.
+
 Pre-release review found and fixed report-choice rewrites that could drop a newly
 specified year or metric. The resolver now retains those constraints and asks for
 one reporting period when multiple quarters/years are requested. It also avoids

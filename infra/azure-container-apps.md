@@ -31,13 +31,28 @@ send the entire local `.env` file to a container or include it in an image.
 For persistent local demo state, use a named volume with `-v rag-data:/data`.
 Without that volume, deleting the container loses user/password changes,
 uploads, logs and the generated Chroma index. A restart of the same container
-keeps its writable layer; recreation does not. The original 36 fixtures remain
+keeps its writable layer; recreation does not. The 60 synthetic fixtures remain
 in the image and are reindexed on startup.
 
 The portfolio SQLite upgrade stores users and operational events in
 `/data/assistant.sqlite3`. Existing `/data/users.json` and `/data/logs/*.csv` are
 one-time import sources, not live mirrors. Keep the entire old `/data` before
 upgrading an image, and see [SQLite migration and backups](../docs/SQLITE_PERSISTENCE.md).
+
+The quality upgrade adds schema-6 review/quota tables and document metadata
+sidecars. Preserve the database together with uploads and their adjacent
+`*.metadata.json` files. Do not replace an existing data volume with seeded demo
+state. Quota counters and the feedback review queue are also lost if ephemeral
+storage is discarded.
+
+Optional `RERANK_MODE=cross_encoder` needs additional pinned weights and CPU/RAM.
+Those weights are not baked into the existing image and requests never download
+them. Keep reranking off unless the cache has been explicitly provisioned and
+tested. `ANSWER_FORMAT=evidence` enables source/quote validation for a supported
+live model without adding a judge service. Set daily user/global limits to bound
+attempted live calls, but keep Groq on Free: local limits are not billing controls.
+The current quality increment has not been container-rebuilt or cloud-tested;
+the local Docker daemon was not running during final verification.
 
 ## Azure gate
 

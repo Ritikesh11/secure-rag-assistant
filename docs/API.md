@@ -52,6 +52,23 @@ clarification has mode `no_generation`; it is not a live model answer. For examp
 ask `marketing budget`, then send `spending` with the returned `conversation_id`.
 Full behavior and limits: [conversational chat](CONVERSATIONAL_CHAT.md).
 
+Evidence-enabled answers also return an `evidence` array of claim/source-ID/quote,
+title, version and page records. Each returned source includes its matching
+`evidence_id`. Quotes are checked against supplied context, not a semantic judge.
+Daily model exhaustion returns a local answer with mode `quota_fallback`; shared
+chat throttling returns HTTP 429 and `Retry-After: 60`.
+
+Negative feedback accepts an optional `reason` (at most 1,000 characters).
+`PUT /conversations/{id}/turns/{turn}/feedback/reason` updates only the owner's
+feedback. Admins can `GET /admin/reviews`, `PATCH /admin/reviews/{id}` with
+`status`/`notes`, and `GET /admin/reviews/{id}/regression` to export a private
+candidate with a deliberately empty expected answer. Resolving requires a note.
+Executives cannot manage this queue. Review export is not automatic training.
+
+Admin document upload accepts optional `version_metadata` as a JSON form field.
+Its fields are documented in [quality upgrades](QUALITY_UPGRADES.md); it cannot
+change department/classification. New version files never overwrite old files.
+
 ## Routes
 
 | Route | Access | Purpose |

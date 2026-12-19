@@ -23,6 +23,8 @@ See the [portfolio upgrade notes](docs/PORTFOLIO_UPGRADES.md),
   parameterized queries, transactional account edits, and consistent backups.
 - Chroma vector retrieval, SQLite FTS5/BM25 keyword retrieval and reciprocal-rank
   fusion, with permissions enforced in both paths and current source-file checks.
+- Optional pinned, CPU-only cross-encoder reranking, with offline cached weights,
+  explicit unavailable status and a measured latency/quality comparison.
 - An optional FastAPI service for login/logout, questions, documents, account
   administration, password resets, log exports and owner-scoped conversations.
   Opaque sessions are stored hashed, expire, and invalidate after account changes.
@@ -31,8 +33,15 @@ See the [portfolio upgrade notes](docs/PORTFOLIO_UPGRADES.md),
 - Role-aware clarification for broad budgets, reports and policies; follow-ups
   such as `spending`, `second` and `the Q4 one` use reauthorized saved history.
   Explicit quarters/years must match the source; a Q4 report cannot stand in for Q1.
-- 36 synthetic documents across company, finance, HR, marketing, engineering,
-  legal and executive folders. Two PDFs preserve one-based page metadata.
+- 60 synthetic documents across company, finance, HR, marketing, engineering,
+  legal and executive folders, including dated reports and near-duplicate reference
+  documents. Two PDFs preserve one-based page metadata.
+- Versioned documents carry owner/effective dates and active/archived/draft status.
+  Current questions use the latest eligible version; `as of YYYY-MM-DD` supports
+  historical lookup. Metadata cannot override directory-based permissions.
+- Optional structured, evidence-linked answers: validated source IDs and exact
+  supporting quotes. Invalid evidence falls back locally while retaining API usage.
+  Quote validation is not a guarantee of semantic correctness.
 - Content-aware, stable chunk identifiers; idempotent indexing; changed and
   deleted file synchronization scoped to the indexed directory.
 - Validated uploads with duplicate-content checks, filename-collision refusal,
@@ -47,6 +56,11 @@ See the [portfolio upgrade notes](docs/PORTFOLIO_UPGRADES.md),
   America/New_York. Admin CSV exports neutralize spreadsheet formulas.
 - Correlated request IDs, retrieval/generation timings, p50/p95 latency,
   failure-rate summaries, bounded API request bodies and per-user request limits.
+- Shared Streamlit/API chat limits and atomic per-user/global daily model-call
+  caps. Exhausted model quotas produce an explicitly labeled local answer.
+- Negative feedback creates an admin review queue with reasons, triage/resolution
+  notes and private regression-candidate export. Exported answers are never
+  automatically treated as correct references or published.
 - Separate deterministic and real Ragas evaluation reports. Missing judge
   scores never turn into heuristic passes.
 
@@ -66,9 +80,11 @@ flowchart TD
     Parse --> FTS["SQLite FTS5/BM25"]
     FTS --> Fusion["Authorized candidates and rank fusion"]
     Retrieve --> Fusion
-    Fusion --> Context["PII-redacted context with citation labels"]
+    Fusion --> Versions["Effective versions and optional local reranking"]
+    Versions --> Context["PII-redacted context with citation labels"]
     Context --> Answer["Groq GPT-OSS or labeled local extractive answer"]
-    Answer --> Chat["Streamlit chat, sources and PDF pages"]
+    Answer --> Evidence["Source/quote validation or labeled local fallback"]
+    Evidence --> Chat["Streamlit chat, sources and PDF pages"]
     Chat --> Logs["SQLite usage, audit and feedback tables"]
     Login --> Accounts["SQLite users and department memberships"]
     API["FastAPI bearer sessions and validated endpoints"] --> Rules
@@ -76,6 +92,7 @@ flowchart TD
     History --> Resolve
     Clarify --> Chat
     Logs --> Dashboard["Restricted monitoring and admin exports"]
+    Chat --> Reviews["Admin feedback review and private regression candidates"]
 ```
 
 Access filtering happens before generation. API failures produce a clearly
@@ -114,6 +131,18 @@ December 9, 2026. Account availability still requires a working key.
 Never commit `.env` or supply it to Docker at build time. An expired key cannot
 produce live answers; the UI shows fallback mode instead of silently claiming
 that the LLM answered.
+
+Optional answer-quality features reuse the installed dependencies:
+
+```bash
+python -m app.rerank --download
+ANSWER_FORMAT=evidence RERANK_MODE=cross_encoder streamlit run streamlit_app.py
+```
+
+The reranker download is a pinned public model, not a paid inference service.
+Evidence mode validates supporting quotes for live answers; local generation
+remains available without a key. Both options are opt-in. See the
+[quality upgrade guide](docs/QUALITY_UPGRADES.md) for evaluation and limitations.
 
 ### Optional HTTP API
 
@@ -204,6 +233,8 @@ the whole collection; rebuild uploads afterward with `python -m app.bootstrap --
 pytest tests -q
 python evals/run_regression.py
 python evals/run_dialogue_checks.py
+python scripts/freeze_quality_dataset.py
+python evals/benchmark_quality.py
 ANSWER_MODE=extractive python evals/run_chatbot_checks.py
 python evals/run_ragas.py
 python scripts/check_public_files.py
@@ -211,7 +242,7 @@ HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 python evals/benchmark_retrieval.py
 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 python scripts/load_test.py --requests 40 --workers 4
 ```
 
-The integrated local suite passes 237 tests: 216 application tests and 21 cloud
+The integrated local suite passes 277 tests: 256 application tests and 21 cloud
 release-control tests. Coverage includes migration, hybrid search, API sessions,
 request limits, timing, permission-aware chat history and conversational clarification. The earlier SQL
 persistence release passed 127 tests.
@@ -226,6 +257,15 @@ real local retrieval and deterministic extractive generation. It checks answer
 snippets, expected source titles/pages, unauthorized-context exclusion, denied
 access, prompt injection, abstention, greetings, typos and document listing.
 It is a finite regression fixture, not a semantic quality score.
+
+The [quality upgrade guide](docs/QUALITY_UPGRADES.md) covers version metadata,
+evidence mode, feedback triage, quota controls and reproducible benchmark commands.
+The [frozen 40-case challenge](evals/quality_challenge.json) uses 32 retrieval/snippet
+cases and eight safety cases. Its checksums prevent silently rewriting fixtures.
+It is assistant-authored synthetic development data, not an independent holdout.
+Recorded [quality results](evals/results/quality.json) distinguish ranking metrics,
+extractive snippet checks, safety checks and pipeline latency. Reranking stays
+off by default because a small benchmark is not sufficient evidence for a universal gain.
 
 `run_dialogue_checks.py` adds 39 turns across 17 synthetic conversations with real
 hybrid retrieval and saved-history reloads. It covers ambiguous choices, topic
@@ -292,7 +332,8 @@ Azure use requires verified student spending protection, Consumption scale
 0..1, and a free registry. Cloud/local container state is ephemeral unless a
 local volume is mounted. Token costs are estimates, never billing receipts.
 The existing container defaults to Streamlit. The new API has been tested locally;
-no new API container or cloud deployment is implied.
+no new API container or cloud deployment is implied. The latest quality increment
+was tested as a local Python app; its updated container image has not been rebuilt.
 
 ## Project Layout
 

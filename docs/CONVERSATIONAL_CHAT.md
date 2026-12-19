@@ -82,5 +82,7 @@ Ragas evaluation. The existing Ragas scores are unchanged.
   commit it. A longer expiration prevents frequent renewal; it does not improve
   the model. Account quotas and available models still apply.
 
-The implementation was tested without external model calls. There is no claim
-that an expired key was refreshed or that live Groq output was verified here.
+The initial conversation increment was tested without external model calls.
+A subsequent private key refresh and the [quality upgrade](QUALITY_UPGRADES.md)
+verified live synthetic answers, reported separately from these deterministic
+conversation checks. No key or private smoke transcript is published here.

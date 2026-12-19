@@ -30,6 +30,13 @@ Version 5 adds `conversation_turns.dialogue_json` for clarification choices and
 resolved query state. Existing turns receive `{}`; their original columns are
 unchanged. The migration test compares every pre-existing table value before
 and after this upgrade. Old source-backed turns can still anchor follow-ups.
+
+Version 6 adds `generation_quotas` and `answer_reviews`; no legacy account, event,
+conversation or turn columns are rewritten. Reservations count attempts before
+calling Groq, including provider failures, against user and global limits in one
+transaction. Days use America/New_York. Old feedback logs remain intact; only new
+negative turn feedback creates a review item because old logs cannot be reliably
+matched to a unique saved turn. Evidence is stored in the existing usage JSON.
 The database has an application identifier and schema version. Unrelated or
 newer databases are rejected rather than modified. Role/status/version constraints,
 unique keys and foreign keys protect the relational structure. Values use SQL

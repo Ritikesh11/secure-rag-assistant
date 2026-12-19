@@ -42,9 +42,9 @@ jobs:
 
       - name: Check Python errors
         run: >-
-          python -m ruff check app tests evals/benchmark_retrieval.py evals/run_dialogue_checks.py
+          python -m ruff check app tests evals/benchmark_retrieval.py evals/run_dialogue_checks.py evals/benchmark_quality.py
           scripts/load_test.py scripts/cloud_release.py scripts/check_git_history.py
-          scripts/check_public_files.py --select F
+          scripts/check_public_files.py scripts/build_quality_corpus.py scripts/freeze_quality_dataset.py --select F
 
       - name: Check public files for secrets and private state
         run: |
@@ -59,6 +59,11 @@ jobs:
 
       - name: Verify multi-turn clarification and follow-up behavior offline
         run: python evals/run_dialogue_checks.py
+
+      - name: Verify frozen quality fixtures and version/permission safety without an LLM
+        run: |
+          python scripts/freeze_quality_dataset.py
+          python evals/benchmark_quality.py
 
       - name: Run original behavior suite offline
         run: python evals/run_chatbot_checks.py
