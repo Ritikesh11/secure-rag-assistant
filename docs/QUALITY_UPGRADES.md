@@ -151,7 +151,7 @@ by the evaluator. Fixtures are synthetic development data authored during this
 work, not an independent or blind holdout. A truly independent set still needs
 human authors/reviewers. Historical Ragas judge results are unchanged.
 
-The full local suite passed 291 tests. Existing 52 RAG cases, 39 conversation
+The full local suite passed 292 tests. Existing 52 RAG cases, 39 conversation
 turns and 15 original behavior checks passed on the expanded corpus. See
 [challenge results](../evals/results/quality.json) and
 [regression results](../evals/results/quality-regression.json).
@@ -197,8 +197,10 @@ The review added regression coverage and fixed these edge cases before publishin
 - Support explicitly dated historical document listings/downloads through the API,
   while keeping current account and document authorization authoritative.
 - Preserve the original authorized ranking when reranker output contains a nonnumeric value.
+- Raise both API and shared chat limits only inside the isolated concurrency
+  benchmark, so larger runs measure the app rather than intentional throttling.
 
-The final local suite passed 291 tests plus nine subtests. Existing users, logs and
+The final local suite passed 292 tests plus nine subtests. Existing users, logs and
 private configuration were not changed during this review. Public-file and full
 reachable-history scans run again as publication gates; their exact historical
 synthetic-demo exception does not exempt private runtime accounts or API keys.

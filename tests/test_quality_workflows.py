@@ -258,3 +258,23 @@ def test_question_api_preserves_matching_evidence_ids_and_quotes(isolated_runtim
         payload = result.json()
         assert payload["sources"][0]["evidence_id"] == payload["evidence"][0]["source_id"] == "E1"
         assert payload["evidence"][0]["quote"] == source.text
+
+
+def test_load_benchmark_controls_do_not_change_application_limits(isolated_runtime, monkeypatch):
+    from scripts import load_test
+
+    class CapturedSettings(Exception):
+        pass
+
+    def capture(settings):
+        assert settings.api_requests_per_minute == settings.chat_requests_per_minute == 10000
+        assert settings.db_path.is_relative_to(load_test.ROOT / ".local/load-test")
+        assert settings.groq_api_key is None and settings.answer_mode == "extractive"
+        assert settings.rerank_mode == "off" and settings.answer_format == "text"
+        raise CapturedSettings()
+
+    monkeypatch.setattr(load_test, "ingest", lambda *a, **k: None)
+    monkeypatch.setattr(load_test, "create_app", capture)
+    with pytest.raises(CapturedSettings):
+        load_test.run(count=75, workers=2)
+    assert isolated_runtime.chat_requests_per_minute == 60

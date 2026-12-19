@@ -28,7 +28,8 @@ def run(count=40, workers=4):
         chroma_dir=runtime / "chroma", upload_dir=runtime / "uploads",
         usage_log_path=runtime / "usage.csv", audit_log_path=runtime / "audit.csv",
         feedback_log_path=runtime / "feedback.csv", sample_docs_dir=ROOT / "data/sample_docs",
-        api_requests_per_minute=10000,
+        api_requests_per_minute=10000, chat_requests_per_minute=10000,
+        rerank_mode="off", answer_format="text",
     )
     ingest(settings.sample_docs_dir, settings=settings)
     with TestClient(create_app(settings), raise_server_exceptions=False) as client:
