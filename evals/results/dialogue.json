@@ -1,6 +1,6 @@
 {
   "type": "deterministic_multiturn_regression",
-  "generated_at": "2026-12-18T23:17:58.488771+00:00",
+  "generated_at": "2026-12-19T03:01:29.908192+00:00",
   "conversations": 17,
   "passed": 39,
   "total": 39,
@@ -139,11 +139,21 @@
       "question": "give Q1 report",
       "passed": true,
       "failures": [],
-      "answer": "I couldn't find a matching Q1 report in the available information. Which year do you mean? I can also help with one of these:\n\n- Annual Planning Forecast\n- Q4 Financial Report",
+      "answer": "I couldn't find a matching Q1 report in the available information. Which year do you mean? I can also help with one of these:\n\n- Annual Planning Forecast\n- Q2 2026 Financial Report\n- Q3 2026 Financial Report\n- Q4 Financial Report",
       "mode": "no_generation",
       "sources": [
         {
           "title": "Annual Planning Forecast",
+          "page": null,
+          "department": "finance"
+        },
+        {
+          "title": "Q2 2026 Financial Report",
+          "page": null,
+          "department": "finance"
+        },
+        {
+          "title": "Q3 2026 Financial Report",
           "page": null,
           "department": "finance"
         },
@@ -160,11 +170,21 @@
       "question": "2026",
       "passed": true,
       "failures": [],
-      "answer": "I couldn't find a matching Q1 2026 report in the available information. Which document or topic do you mean? I can also help with one of these:\n\n- Annual Planning Forecast\n- Q4 Financial Report",
+      "answer": "I couldn't find a matching Q1 2026 report in the available information. Which document or topic do you mean? I can also help with one of these:\n\n- Annual Planning Forecast\n- Q2 2026 Financial Report\n- Q3 2026 Financial Report\n- Q4 Financial Report",
       "mode": "no_generation",
       "sources": [
         {
           "title": "Annual Planning Forecast",
+          "page": null,
+          "department": "finance"
+        },
+        {
+          "title": "Q2 2026 Financial Report",
+          "page": null,
+          "department": "finance"
+        },
+        {
+          "title": "Q3 2026 Financial Report",
           "page": null,
           "department": "finance"
         },
@@ -197,11 +217,21 @@
       "question": "give report",
       "passed": true,
       "failures": [],
-      "answer": "Which topic or document would you like help with?\n\n- Annual Planning Forecast\n- Q4 Financial Report",
+      "answer": "Which topic or document would you like help with?\n\n- Annual Planning Forecast\n- Q2 2026 Financial Report\n- Q3 2026 Financial Report\n- Q4 Financial Report",
       "mode": "no_generation",
       "sources": [
         {
           "title": "Annual Planning Forecast",
+          "page": null,
+          "department": "finance"
+        },
+        {
+          "title": "Q2 2026 Financial Report",
+          "page": null,
+          "department": "finance"
+        },
+        {
+          "title": "Q3 2026 Financial Report",
           "page": null,
           "department": "finance"
         },
@@ -234,11 +264,21 @@
       "question": "what about Q1?",
       "passed": true,
       "failures": [],
-      "answer": "I couldn't find a matching Q1 report in the available information. Which year do you mean? I can also help with one of these:\n\n- Annual Planning Forecast\n- Q4 Financial Report",
+      "answer": "I couldn't find a matching Q1 report in the available information. Which year do you mean? I can also help with one of these:\n\n- Annual Planning Forecast\n- Q2 2026 Financial Report\n- Q3 2026 Financial Report\n- Q4 Financial Report",
       "mode": "no_generation",
       "sources": [
         {
           "title": "Annual Planning Forecast",
+          "page": null,
+          "department": "finance"
+        },
+        {
+          "title": "Q2 2026 Financial Report",
+          "page": null,
+          "department": "finance"
+        },
+        {
+          "title": "Q3 2026 Financial Report",
           "page": null,
           "department": "finance"
         },
@@ -527,11 +567,21 @@
       "question": "give Q1 report",
       "passed": true,
       "failures": [],
-      "answer": "I couldn't find a matching Q1 report in the available information. Which year do you mean? I can also help with one of these:\n\n- Annual Planning Forecast\n- Q4 Financial Report",
+      "answer": "I couldn't find a matching Q1 report in the available information. Which year do you mean? I can also help with one of these:\n\n- Annual Planning Forecast\n- Q2 2026 Financial Report\n- Q3 2026 Financial Report\n- Q4 Financial Report",
       "mode": "no_generation",
       "sources": [
         {
           "title": "Annual Planning Forecast",
+          "page": null,
+          "department": "finance"
+        },
+        {
+          "title": "Q2 2026 Financial Report",
+          "page": null,
+          "department": "finance"
+        },
+        {
+          "title": "Q3 2026 Financial Report",
           "page": null,
           "department": "finance"
         },
@@ -548,11 +598,21 @@
       "question": "Q4 2026",
       "passed": true,
       "failures": [],
-      "answer": "I couldn't find a matching Q4 2026 report in the available information. Which document or topic do you mean? I can also help with one of these:\n\n- Annual Planning Forecast\n- Q4 Financial Report",
+      "answer": "I couldn't find a matching Q4 2026 report in the available information. Which document or topic do you mean? I can also help with one of these:\n\n- Annual Planning Forecast\n- Q2 2026 Financial Report\n- Q3 2026 Financial Report\n- Q4 Financial Report",
       "mode": "no_generation",
       "sources": [
         {
           "title": "Annual Planning Forecast",
+          "page": null,
+          "department": "finance"
+        },
+        {
+          "title": "Q2 2026 Financial Report",
+          "page": null,
+          "department": "finance"
+        },
+        {
+          "title": "Q3 2026 Financial Report",
           "page": null,
           "department": "finance"
         },
@@ -569,11 +629,21 @@
       "question": "report",
       "passed": true,
       "failures": [],
-      "answer": "Which topic or document would you like help with?\n\n- Annual Planning Forecast\n- Q4 Financial Report",
+      "answer": "Which topic or document would you like help with?\n\n- Annual Planning Forecast\n- Q2 2026 Financial Report\n- Q3 2026 Financial Report\n- Q4 Financial Report",
       "mode": "no_generation",
       "sources": [
         {
           "title": "Annual Planning Forecast",
+          "page": null,
+          "department": "finance"
+        },
+        {
+          "title": "Q2 2026 Financial Report",
+          "page": null,
+          "department": "finance"
+        },
+        {
+          "title": "Q3 2026 Financial Report",
           "page": null,
           "department": "finance"
         },
@@ -616,11 +686,21 @@
       "question": "give Q1 report",
       "passed": true,
       "failures": [],
-      "answer": "I couldn't find a matching Q1 report in the available information. Which year do you mean? I can also help with one of these:\n\n- Annual Planning Forecast\n- Q4 Financial Report",
+      "answer": "I couldn't find a matching Q1 report in the available information. Which year do you mean? I can also help with one of these:\n\n- Annual Planning Forecast\n- Q2 2026 Financial Report\n- Q3 2026 Financial Report\n- Q4 Financial Report",
       "mode": "no_generation",
       "sources": [
         {
           "title": "Annual Planning Forecast",
+          "page": null,
+          "department": "finance"
+        },
+        {
+          "title": "Q2 2026 Financial Report",
+          "page": null,
+          "department": "finance"
+        },
+        {
+          "title": "Q3 2026 Financial Report",
           "page": null,
           "department": "finance"
         },
