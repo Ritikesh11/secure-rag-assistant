@@ -93,7 +93,7 @@ def _clear_chat() -> None:
     st.session_state.pop("conversation_id", None)
     st.session_state["workspace_view"] = "Chat"
     for key in list(st.session_state):
-        if key.startswith(("feedback_", "saved_chat_choice_")) or key == "chat_prompt":
+        if key.startswith(("feedback_", "saved_chat_choice_")) or key in {"chat_prompt", "chat_filter"}:
             st.session_state.pop(key, None)
 
 
@@ -116,20 +116,34 @@ def _open_saved_chat(settings, user, key):
 
 
 def _render_saved_chats(settings, user):
-    chats = ChatHistory(settings).list(user)
-    if not chats:
+    history = ChatHistory(settings)
+    term = st.session_state.get("chat_filter", "")
+    chats = history.list(user, search=term)
+    current = st.session_state.get("conversation_id", "")
+    if not chats and not term and not current:
         return
+    st.text_input("Search chats", key="chat_filter", max_chars=200, icon=":material/search:")
+    if not chats and term:
+        st.caption("No matching conversations.")
     titles = {chat["id"]: chat["title"] for chat in chats}
     options = [""] + list(titles)
-    current = st.session_state.get("conversation_id", "")
     key = "saved_chat_choice_" + (current or "new")
     st.selectbox("Saved chats", options, index=options.index(current) if current in options else 0,
                  format_func=lambda value: titles.get(value, "New chat"), key=key,
                  on_change=_open_saved_chat, args=(settings, user, key))
-    if current and st.button("Delete current chat", icon=":material/delete:"):
-        ChatHistory(settings).delete(current, user)
-        _clear_chat()
-        st.rerun()
+    if current:
+        try:
+            transcript = history.transcript(current, user)
+        except (PermissionError, ConversationNotFound):
+            return
+        st.download_button("Download chat", transcript, file_name="conversation.txt",
+                           mime="text/plain", icon=":material/download:", on_click="ignore")
+        with st.popover("Delete current chat", icon=":material/delete:"):
+            if st.button("Confirm deletion", key="confirm_delete", type="primary"):
+                history.delete(current, user)
+                st.session_state.messages = []
+                st.session_state.pop("conversation_id", None)
+                st.rerun()
 
 
 def _render_profile_card(user: UserProfile) -> None:
@@ -195,7 +209,18 @@ def _render_dashboard(settings, service: RagService) -> None:
         icon = "OK" if check.ok else "Needs attention"
         st.caption(f"{icon}: {check.name} - {check.detail}")
 
-    from app.telemetry import performance_summary
+    from app.telemetry import performance_summary, quality_summary
+
+    summary = quality_summary(settings, user)
+    st.subheader("Answer quality")
+    st.caption("Saved conversations only. Deleted chats are excluded.")
+    st.dataframe([{"Outcome": key.replace("_", " ").title(), "Count": value}
+                  for key, value in summary.items() if key not in
+                  {"planner_calls", "rejected_plans", "planner_errors", "planner_tokens"}],
+                 hide_index=True, width="stretch")
+    st.caption("All recorded planner calls, including deleted chats")
+    for column, key in zip(st.columns(4), ("planner_calls", "rejected_plans", "planner_errors", "planner_tokens")):
+        column.metric(key.replace("_", " ").title(), summary[key])
 
     st.subheader("Request Performance")
     performance = performance_summary(settings)
@@ -448,18 +473,20 @@ def _render_chat(user: UserProfile, service: RagService, settings) -> None:
     if "messages" not in st.session_state:
         st.session_state.messages = []
     if not st.session_state.messages:
-        st.caption("No messages yet.")
+        from app.presentation import starters
+
+        st.subheader("What would you like to know?")
+        for i, prompt in enumerate(starters(user)):
+            if st.button(prompt, key=f"starter_{i}", icon=":material/arrow_outward:"):
+                _submit_question(prompt, user, service, settings)
     for message_index, message in enumerate(st.session_state.messages):
         with st.chat_message(message["role"]):
             sources = [RetrievedSource(**source) for source in message.get("sources", [])]
             st.markdown(chat_markdown(clean_answer(message["content"], sources)))
             if message["role"] == "assistant":
                 if message.get("mode"):
-                    label = (
-                        "Live LLM answer"
-                        if message["mode"] == "live_llm"
-                        else "Local extractive answer"
-                    )
+                    label = {"live_llm": "Live LLM answer", "local_calculation": "Calculated from reports"}.get(
+                        message["mode"], "Local extractive answer")
                     if message.get("error_code"):
                         label += " | " + {"daily_quota":"Daily model limit reached",
                             "invalid_evidence":"Supporting quote validation failed",
@@ -528,6 +555,12 @@ def _render_chat(user: UserProfile, service: RagService, settings) -> None:
                                     st.rerun()
                                 except ValueError as exc:
                                     st.error(str(exc))
+                if message_index == len(st.session_state.messages) - 1:
+                    options = message.get("dialogue", {}).get("options", [])
+                    for n, option in enumerate(options[:4]):
+                        if st.button(chat_markdown(option["label"]), key=f"option_{message_index}_{n}",
+                                     icon=":material/subdirectory_arrow_right:"):
+                            _submit_question(("first", "second", "third", "fourth")[n], user, service, settings)
 
 
 def _submit_question(question, user, service, settings):

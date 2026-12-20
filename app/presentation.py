@@ -3,6 +3,20 @@
 import re
 
 
+def starters(user):
+    prompts = {
+        "finance": "Compare Q2 and Q3 2026 revenue and margin",
+        "hr": "How do I fix a mistake on my payslip?",
+        "marketing": "What did we spend on UAE partner events?",
+        "legal": "Who can sign the non-disclosure agreement?",
+        "engineering": "How long do we keep database copies?",
+        "all": "Compare Q2 and Q3 2026 revenue and margin",
+    }
+    specific = next((prompts[d] for d in user.departments if d in prompts), None)
+    return [specific or "How early should I register an office guest?",
+            "Is doing my job from my apartment okay?", "Get a copy of the employee handbook"]
+
+
 def chat_markdown(text):
     """Keep text styling but disable untrusted Markdown links and automatic image loads."""
     return text.replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")

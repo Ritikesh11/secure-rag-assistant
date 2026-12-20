@@ -81,12 +81,19 @@ class ChatHistory:
         self._validate_turns(turns, actor)
         return row, turns
 
-    def list(self, actor):
+    def list(self, actor, search=""):
+        term = search.strip()
+        if len(term) > 200:
+            raise ValueError("Search must be at most 200 characters.")
         with self.store.connection() as connection:
             current_actor(connection, actor)
             rows = connection.execute(
-                "SELECT id FROM conversations WHERE owner_email=? AND acl_digest=? ORDER BY updated_at DESC LIMIT 100",
-                (actor.email, acl_digest(actor)),
+                """SELECT id FROM conversations AS c WHERE owner_email=? AND acl_digest=?
+                   AND (?='' OR instr(lower(title),lower(?)) OR EXISTS (
+                       SELECT 1 FROM conversation_turns AS t WHERE t.conversation_id=c.id
+                       AND (instr(lower(t.question),lower(?)) OR instr(lower(t.answer),lower(?)))))
+                   ORDER BY updated_at DESC LIMIT 100""",
+                (actor.email, acl_digest(actor), term, term, term, term),
             ).fetchall()
             result = []
             for entry in rows:
@@ -96,6 +103,22 @@ class ChatHistory:
                     continue
                 result.append({key: row[key] for key in ["id", "title", "updated_at"]})
             return result
+
+    def transcript(self, identifier, actor):
+        saved = self.load(identifier, actor)
+        lines = []
+        for message in saved["messages"]:
+            role = "You" if message["role"] == "user" else "Assistant"
+            lines.append(f"{role}: {message['content']}")
+            for source in message.get("sources", []):
+                label = source.get("title") or "Document"
+                if source.get("page"):
+                    label += f", page {source['page']}"
+                if source.get("version"):
+                    label += f", version {source['version']}"
+                lines.append(f"  - {label}")
+            lines.append("")
+        return redact_pii("\n".join(lines))
 
     def load(self, identifier, actor):
         with self.store.connection() as connection:
@@ -139,7 +162,7 @@ class ChatHistory:
                     grants_json, usage_json, listing, created_at, request_id, dialogue_json)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (identifier, question, answer, json.dumps(sources), json.dumps(grants),
-                 json.dumps(usage), int(listing), now, response.request_id,
+                 json.dumps(usage), int(listing or response.dialogue.get("response_type") == "documents"), now, response.request_id,
                  redact_pii(json.dumps(response.dialogue, ensure_ascii=False))),
             )
             connection.execute("UPDATE conversations SET updated_at=? WHERE id=?", (now, identifier))

@@ -11,7 +11,7 @@ from time import perf_counter
 from typing import Annotated, Literal
 from uuid import uuid4
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -94,6 +94,8 @@ class RequestEnvelope:
             if message["type"] == "http.response.start":
                 status = message["status"]
                 message.setdefault("headers", []).append((b"x-request-id", identifier.encode()))
+                message["headers"].extend([(b"cache-control", b"private, no-store"),
+                                           (b"x-content-type-options", b"nosniff")])
             await send(message)
 
         try:
@@ -259,11 +261,18 @@ def create_app(settings=None, service=None):
                 "conversation_id": conversation, "turn_id": turn,
                 "response_type": response.dialogue.get("response_type", "answer"),
                 "evidence": response.usage.evidence if response.usage else [],
+                "evidence_status": response.usage.evidence_status if response.usage else "not_requested",
+                "planning": response.dialogue.get("planning", {}),
                 "options": [o["label"] for o in response.dialogue.get("options", [])]}
 
     @app.get("/conversations", tags=["Chat"])
-    def conversations(user=Depends(actor)):
-        return ChatHistory(settings).list(user)
+    def conversations(q: Annotated[str, Query(max_length=200)] = "", user=Depends(actor)):
+        return ChatHistory(settings).list(user, search=q)
+
+    @app.get("/conversations/{identifier}/transcript", tags=["Chat"])
+    def transcript(identifier: str, user=Depends(actor)):
+        return Response(ChatHistory(settings).transcript(identifier, user), media_type="text/plain",
+                        headers={"Content-Disposition": 'attachment; filename="conversation.txt"'})
 
     @app.get("/conversations/{identifier}", tags=["Chat"])
     def conversation(identifier: str, user=Depends(actor)):
@@ -357,6 +366,12 @@ def create_app(settings=None, service=None):
         if not user.can_view_monitoring:
             raise HTTPException(403, "Monitoring access required.")
         return performance_summary(settings)
+
+    @app.get("/monitoring/quality", tags=["Monitoring"])
+    def quality(user=Depends(actor)):
+        from app.telemetry import quality_summary
+
+        return quality_summary(settings, user)
 
     @app.get("/admin/reviews", tags=["Administration"])
     def reviews(status: Literal["open", "triaged", "resolved", "all"] = "open", user=Depends(admin)):
