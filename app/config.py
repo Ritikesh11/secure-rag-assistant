@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     rerank_min_score: float = Field(default=0.0, ge=-20, le=20)
     rerank_score_margin: float = Field(default=2.0, ge=0, le=20)
     answer_format: Literal["text", "evidence"] = "text"
+    planner_mode: Literal["auto", "local", "off"] = "auto"
+    planner_calls_per_day: int = Field(default=20, ge=0, le=100000)
+    planner_calls_global_per_day: int = Field(default=60, ge=0, le=100000)
     chat_requests_per_minute: int = Field(default=60, ge=1, le=10000)
     live_generations_per_day: int = Field(default=100, ge=0, le=100000)
     live_generations_global_per_day: int = Field(default=300, ge=0, le=100000)

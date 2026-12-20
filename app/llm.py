@@ -116,14 +116,16 @@ def generate_answer(
     context: str,
     user: UserProfile,
     settings: Settings,
-    *, history=None, overview=False, evidence_sources=None,
+    *, history=None, overview=False, evidence_sources=None, extractive_query=None,
 ) -> LlmAnswer:
     from app.evidence import extractive_evidence, response_format, validate_answer
 
     passages = evidence_sources or []
     structured = settings.answer_format == "evidence" and bool(passages)
     safe_context = redact_pii(context)
-    prompt = f"Role: {user.role}\nQuestion: {redact_pii(question)}\n\nAuthorized context:\n{safe_context}"
+    def extract():
+        return _fallback_answer(extractive_query or question, safe_context, overview=overview)
+    prompt = f"Question: {redact_pii(question)}\n\nAuthorized context:\n{safe_context}"
     if overview:
         prompt += "\nGive a concise overview of this report/topic, using only the authorized context."
     messages = [{"role": "system", "content": SYSTEM_PROMPT +
@@ -156,7 +158,7 @@ def generate_answer(
         )
 
     if settings.answer_mode == "extractive" or not settings.groq_api_key:
-        answer = _fallback_answer(question, safe_context, overview=overview)
+        answer = extract()
         prompt_tokens = completion_tokens = 0
         cost = 0.0
         append_usage_event(
@@ -178,7 +180,7 @@ def generate_answer(
     from app.quota import reserve_generation
 
     if not reserve_generation(settings, user):
-        answer = _fallback_answer(question, safe_context, overview=overview)
+        answer = extract()
         append_usage_event(settings.db_path, UsageEvent(user.email, "local-extractive", 0, 0, 0.0,
                                                        question, "quota_fallback", "daily_quota"))
         return LlmAnswer(answer, 0, 0, 0.0, "quota_fallback", "daily_quota",
@@ -199,7 +201,7 @@ def generate_answer(
         )
     except APIError as exc:
         code = str(getattr(exc, "status_code", "unavailable"))
-        answer = _fallback_answer(question, safe_context, overview=overview)
+        answer = extract()
         append_usage_event(
             settings.db_path,
             UsageEvent(user.email, "local-extractive", 0, 0, 0.0, question, "fallback", code),
@@ -218,11 +220,11 @@ def generate_answer(
             content, evidence, response_type = validate_answer(content, passages)
             evidence_status = "source_validated" if evidence else "clarification"
         except (ValueError, TypeError, KeyError):
-            content = _fallback_answer(question, safe_context, overview=overview)
+            content = extract()
             evidence = extractive_evidence(content, passages)
             mode, evidence_status, error_code = "fallback_after_api", "rejected", "invalid_evidence"
     if not content.strip():
-        content = _fallback_answer(question, safe_context, overview=overview)
+        content = extract()
 
     append_usage_event(
         settings.db_path,

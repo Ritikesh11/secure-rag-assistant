@@ -7,6 +7,8 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.guardrails import redact_pii
+from app.quantities import numeric_constraints
+from app.structured import structured_format
 
 
 class Reference(BaseModel):
@@ -41,23 +43,7 @@ def normalize(text):
 
 
 def response_format():
-    schema = EvidenceAnswer.model_json_schema()
-
-    def simplify(value):
-        if isinstance(value, dict):
-            return {
-                key: simplify(item)
-                for key, item in value.items()
-                if key not in {"minLength", "maxLength", "minItems", "maxItems", "pattern", "title"}
-            }
-        if isinstance(value, list):
-            return [simplify(item) for item in value]
-        return value
-
-    return {
-        "type": "json_schema",
-        "json_schema": {"name": "grounded_answer", "strict": True, "schema": simplify(schema)},
-    }
+    return structured_format(EvidenceAnswer, "grounded_answer")
 
 
 def validate_answer(content, passages):
@@ -84,6 +70,9 @@ def validate_answer(content, passages):
                     "version": source.get("version", 0),
                 }
             )
+        support = " ".join(ref.quote for ref in claim.references)
+        if not numeric_constraints(claim.text) <= numeric_constraints(support):
+            raise ValueError("A claim contains a value absent from its own supporting quotes.")
         sentences.append(
             redact_pii(claim.text) + " [" + ", ".join(dict.fromkeys(identifiers)) + "]"
         )

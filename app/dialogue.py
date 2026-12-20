@@ -1,7 +1,7 @@
 """Bounded conversational query resolution. History never grants document access."""
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from app.guardrails import normalize_domain_term
 from app.rbac import requested_departments
@@ -210,9 +210,10 @@ class QueryPlan:
     focus: str | None = None
     ambiguous_choice: bool = False
     ambiguous_period: bool = False
+    planning: dict = field(default_factory=dict)
 
     def state(self, response_type="answer", options=()):
-        return {
+        state = {
             "version": 1,
             "response_type": response_type,
             "query": self.query,
@@ -221,6 +222,9 @@ class QueryPlan:
             "overview": self.overview,
             "options": list(options)[:4],
         }
+        if self.planning:
+            state["planning"] = self.planning
+        return state
 
 
 def option_choice(text, options):
@@ -385,6 +389,7 @@ def natural_fragment(text):
             "summarise",
             "explain",
             "overview",
+            "is", "are", "am", "may", "should", "would",
             "who", "when", "where", "why", "can", "could", "does", "do", "did",
         }
     )

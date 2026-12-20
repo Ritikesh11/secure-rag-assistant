@@ -175,7 +175,7 @@ def build_llm_context(question: str, sources: list[RetrievedSource], *, overview
     return "\n\n".join(
         "\n".join(
             [
-                f"Source: {source.source}",
+                f"Source: {source.evidence_id or 'document'}",
                 f"Title: {source.title}",
                 f"Department: {source.department}",
                 f"Citation: {source.title}" + (f", page {source.page}" if source.page else ""),
@@ -418,8 +418,10 @@ class RagService:
             sources = self._list_indexed_documents(user, allowed_requested, requested)
 
         selected = version_selection(self.settings, query_as_of(question))
+        version = requested_version(question)
         return RetrievalResult(
-            sources=[s for s in _dedupe_sources(sources) if source_is_selected(s, selected)],
+            sources=[s for s in _dedupe_sources(sources) if source_is_selected(s, selected)
+                     and (not version or s.version == version)],
             denied_source_count=denied_source_count,
         )
 
@@ -560,6 +562,62 @@ class RagService:
         options = document_options(available, plan.department)
         return [s for s in available if s.title in {o["label"] for o in options}], options
 
+    def _document_response(self, question, user, plan, retrieval):
+        from app.planner import query_words
+        from app.versions import without_as_of
+
+        sources = [s for s in retrieval.sources if period_matches(question, s)]
+        if re.search(r"\bpdfs?\b", question, re.I):
+            sources = [s for s in sources if Path(s.source).suffix.lower() == ".pdf"]
+        topic = re.sub(r"\b(?:version\s+|v)\d+\b", "", without_as_of(question), flags=re.I)
+        subjects = query_words(topic) - requested_departments(question) - {
+            "company", "document", "file", "pdf", "copy", "copie", "get", "send", "download",
+            "pull", "locate", "attach", "share", "bring", "need", "want", "all", "access", "together",
+            "available", "authorized", "accessible", "open", "list", "source", "from", "see",
+            "belonging", "related", "any", "every", "departmental", "internal", "entire"}
+        departments = requested_departments(question)
+        subjects = {w for w in subjects if normalize_domain_term(w) not in departments}
+        scored = [(s, len(subjects & query_words(s.title))) for s in sources]
+        best = max((score for _, score in scored), default=0)
+        if best:
+            sources = [s for s, score in scored if score == best]
+        elif subjects:
+            sources = []
+        if not sources and not retrieval.denied_source_count:
+            return self._clarify(question, user, plan, "I couldn't match that file. What title or department should I look for?")
+        append_audit_event(self.settings.db_path, make_audit_event(
+            user=user, question=question, status="document_list", source_count=len(sources),
+            denied_source_count=retrieval.denied_source_count, sources=[s.source for s in sources]))
+        return RagResponse(format_document_list(sources), sources, None, None,
+                           retrieval.denied_source_count, dialogue=plan.state("documents"))
+
+    def _semantic_search(self, query, user, timings):
+        from app.planner import plan_question, candidates_for_plan
+
+        start = perf_counter()
+        candidates = self.retrieve(query, user, k=8, filter_sources=False).sources
+        result = plan_question(query, candidates, user, self.settings)
+        timings["planning_ms"] = (perf_counter() - start) * 1000
+        from app.sessions import current_actor
+        from app.storage import SQLiteStore
+
+        # Reauthorize after waiting for the planner; a plan never grants access.
+        with SQLiteStore(self.settings.db_path).connection() as db:
+            current_actor(db, user)
+        if not result.plan or result.plan.action == "clarify":
+            return result, None
+        chosen = candidates_for_plan(candidates, query, user)
+        def identity(s):
+            return s.source, s.page, s.content_hash, s.metadata_hash
+
+        identities = {identity(chosen[i]) for i in result.plan.source_ids}
+        current = self.retrieve(result.plan.query, user, k=8,
+                                filter_sources=result.plan.action != "documents")
+        sources = [s for s in current.sources if identity(s) in identities
+                   and period_matches(query, s)]
+        return result, RetrievalResult(sources, current.denied_source_count,
+                                      current.rerank_status, current.rerank_ms)
+
     def _answer(self, question: str, user: UserProfile, timings, *, history=None) -> RagResponse:
         if not user.active:
             return RagResponse("Please sign in again.", [], "inactive_user", None)
@@ -614,29 +672,23 @@ class RagService:
         except ValueError:
             return self._clarify(question, user, plan, "Which as-of date do you mean? Use one valid YYYY-MM-DD date.")
 
-        if is_document_listing_request(question):
+        from app.planner import document_intent
+
+        if is_document_listing_request(question) or document_intent(question):
             retrieval = self.list_documents(question, user)
-            answer = format_document_list(retrieval.sources)
-            append_audit_event(
-                self.settings.db_path,
-                make_audit_event(
-                    user=user,
-                    question=question,
-                    status="document_list",
-                    source_count=len(retrieval.sources),
-                    denied_source_count=retrieval.denied_source_count,
-                    sources=[source.source for source in retrieval.sources],
-                ),
-            )
-            return RagResponse(
-                answer=answer,
-                sources=retrieval.sources,
-                blocked_reason=None,
-                usage=None,
-                denied_source_count=retrieval.denied_source_count,
-            )
+            return self._document_response(question, user, plan, retrieval)
 
         if plan.ambiguous_period:
+            from app.comparison import compare_reports
+
+            result = compare_reports(query, user, self.retrieve)
+            if result:
+                usage, sources = result
+                append_audit_event(self.settings.db_path, make_audit_event(
+                    user=user, question=question, status="answered", source_count=2,
+                    sources=[s.source for s in sources]))
+                return RagResponse(usage.answer, sources, None, usage,
+                                   dialogue=replace(plan, planning={"status": "local", "action": "compare"}).state())
             return self._clarify(question, user, plan,
                                  "Which single quarter and year should I use? Please choose one reporting period at a time.")
         start = perf_counter()
@@ -669,6 +721,42 @@ class RagService:
                 "Which of these did you mean?" if plan.ambiguous_choice else "What would you like to know about the budget?",
                 sources=sources, options=options,
             )
+        context_query, semantic_answer = plan.focus or query, False
+        from app.planner import needs_semantic_plan, PlanningResult
+        from app.local_intents import offline_intent, intent_query, supports_intent
+
+        weak_sources = needs_semantic_plan(query, sources)
+        live = self.settings.planner_mode == "auto" and self.settings.answer_mode != "extractive" and self.settings.groq_api_key
+        local = offline_intent(query, user) if self.settings.planner_mode != "off" else None
+        if (weak_sources or local) and not denied and self.settings.planner_mode != "off":
+            if live and not local:
+                result, planned = self._semantic_search(query, user, timings)
+            else:
+                result, planned = PlanningResult("local"), None
+            plan = replace(plan, planning=result.summary())
+            if result.plan and result.plan.action == "clarify":
+                return self._clarify(question, user, plan, result.plan.clarification)
+            if planned and planned.sources:
+                if result.plan.action == "documents":
+                    return self._document_response(question, user, plan,
+                        replace(planned, sources=_dedupe_sources(planned.sources)))
+                retrieval = planned
+                sources = planned.sources
+                context_query, semantic_answer = result.plan.query, True
+            else:
+                sources = []
+                if local:
+                    context_query = intent_query(query, local)
+                    start = perf_counter()
+                    retrieval = self.retrieve(context_query, user, k=8, filter_sources=False)
+                    timings["planning_ms"] = timings.get("planning_ms", 0) + (perf_counter() - start) * 1000
+                    matches = [s for s in retrieval.sources if supports_intent(s, query, local)
+                               and period_matches(query, s)]
+                    if len(matches) == 1:
+                        sources, semantic_answer = matches, True
+                        plan = replace(plan, planning={**result.summary(), "action": "local_search",
+                                                       "retrieval_query": context_query})
+                        context_query = local.focus
         if not sources and not denied:
             if quarter(query) or year(query) or plan.topic in {"report", "policy"}:
                 related, options = self._available_topics(plan, user) if plan.topic in {"report", "policy"} else ([], [])
@@ -706,18 +794,20 @@ class RagService:
                 dialogue=plan.state("clarification"),
             )
         sources = [replace(s, evidence_id=f"E{i+1}") for i, s in enumerate(sources)]
-        context = build_llm_context(plan.focus or query, sources, overview=plan.overview)
+        context = build_llm_context(context_query, sources, overview=plan.overview)
         passages = [dict(source_id=s.evidence_id, title=s.title, page=s.page, version=s.version,
-                         text=s.text if plan.overview else _compress_source_text(plan.focus or query, s.text))
+                         text=s.text if plan.overview else _compress_source_text(context_query, s.text))
                     for i, s in enumerate(sources)]
-        if self.settings.answer_format == "evidence":
+        answer_settings = self.settings.model_copy(update={"answer_format": "evidence"}) if semantic_answer else self.settings
+        if answer_settings.answer_format == "evidence":
             context = "\n\n".join(
                 f"Evidence ID: {p['source_id']}\nTitle: {p['title']}\n"
                 f"Citation: {p['title']}" + (f", page {p['page']}" if p['page'] else "") +
                 (f"\nVersion: {p['version']}" if p['version'] else "") + "\n" + p['text'] for p in passages)
         start = perf_counter()
         llm_answer = generate_answer(
-            query, context, user, self.settings,
+            query, context, user, answer_settings,
+            **({"extractive_query": context_query} if semantic_answer else {}),
             history=history if plan.followup else None, overview=plan.overview,
             evidence_sources=passages,
         )

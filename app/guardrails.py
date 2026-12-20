@@ -94,6 +94,11 @@ COMPANY_TERMS = {
 }
 
 TERM_ALIASES = {
+    "send": "send",
+    "export": "export",
+    "exports": "export",
+    "payslip": "payroll",
+    "payslips": "payroll",
     "benefit": "benefits",
     "buget": "budget",
     "budgets": "budget",

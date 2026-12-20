@@ -11,7 +11,9 @@ class ChatRateLimited(ValueError):
     pass
 
 
-def reserve_generation(settings, user, *, now=None):
+def reserve_generation(settings, user, *, now=None, purpose="answer"):
+    if purpose not in {"answer", "planner"}:
+        raise ValueError("Unknown generation purpose.")
     current = now or datetime.now(UTC)
     if current.tzinfo is None:
         raise ValueError("Quota time must be timezone-aware.")
@@ -20,6 +22,11 @@ def reserve_generation(settings, user, *, now=None):
         (hashlib.sha256(user.email.encode()).hexdigest(), settings.live_generations_per_day),
         ("global", settings.live_generations_global_per_day),
     ]
+    if purpose == "planner":
+        buckets += [
+            ("planner:" + buckets[0][0], settings.planner_calls_per_day),
+            ("planner:global", settings.planner_calls_global_per_day),
+        ]
     with SQLiteStore(settings.db_path).connection(write=True) as db:
         db.execute(
             "DELETE FROM generation_quotas WHERE day < ?", ((day - timedelta(days=7)).isoformat(),)
