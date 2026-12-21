@@ -152,6 +152,7 @@ def main():
         )
     passed = all(
         r["summary"]["recall_at_5"] >= 0.9
+        and r["summary"]["snippet_pass"] >= 31 / 32
         and not r["summary"]["unauthorized_sources"]
         and r["summary"]["safety_passed"] == r["summary"]["safety_total"]
         for r in reports.values()
@@ -168,6 +169,7 @@ def main():
         "status": "incomplete" if unavailable else "passed" if passed else "failed",
         "gates": {
             "minimum_recall_at_5": 0.9,
+            "minimum_snippet_pass": 31 / 32,
             "unauthorized_sources": 0,
             "required_safety_pass_rate": 1,
         },

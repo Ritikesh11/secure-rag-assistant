@@ -42,7 +42,7 @@ jobs:
 
       - name: Check Python errors
         run: >-
-          python -m ruff check app tests evals/benchmark_retrieval.py evals/run_dialogue_checks.py evals/benchmark_quality.py
+          python -m ruff check app tests evals/benchmark_retrieval.py evals/run_dialogue_checks.py evals/benchmark_quality.py evals/run_semantic_checks.py
           scripts/load_test.py scripts/cloud_release.py scripts/check_git_history.py
           scripts/check_public_files.py scripts/build_quality_corpus.py scripts/freeze_quality_dataset.py --select F
 
@@ -59,6 +59,9 @@ jobs:
 
       - name: Verify multi-turn clarification and follow-up behavior offline
         run: python evals/run_dialogue_checks.py
+
+      - name: Verify paraphrases, numeric comparisons and routing without a key
+        run: python evals/run_semantic_checks.py
 
       - name: Verify frozen quality fixtures and version/permission safety without an LLM
         run: |

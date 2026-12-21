@@ -1,5 +1,10 @@
 # Secure RAG Assistant
 
+**Try it:** Sign in locally as Priya and ask `Compare Q2 and Q3 2026 revenue and margin`.
+The assistant retrieves two reports and computes the change in Python. Sign in as
+Maya and ask the same question: neither finance report is returned.
+See the [demo and test evidence](docs/RELEASE_1.md).
+
 An internal document assistant built with Python, Streamlit, FastAPI, ChromaDB,
 SQLite and an optional Groq connection.
 Users receive answers from company-wide policies and documents their department
@@ -28,11 +33,17 @@ See the [portfolio upgrade notes](docs/PORTFOLIO_UPGRADES.md),
 - An optional FastAPI service for login/logout, questions, documents, account
   administration, password resets, log exports and owner-scoped conversations.
   Opaque sessions are stored hashed, expire, and invalidate after account changes.
-- Saved conversations in SQLite: reopen, continue, delete and rate answers.
+- Saved conversations in SQLite: search questions and answers, reopen, continue,
+  download a plain-text transcript, confirm deletion and rate answers.
   Ownership and current role/document access are checked before history is shown.
 - Role-aware clarification for broad budgets, reports and policies; follow-ups
   such as `spending`, `second` and `the Q4 one` use reauthorized saved history.
   Explicit quarters/years must match the source; a Q4 report cannot stand in for Q1.
+- Local-first query planning for paraphrases, with an optional bounded Groq
+  planner on weak matches. The server rechecks permissions, periods and versions.
+  Planner calls count toward shared quotas as well as their own limits.
+- Two-quarter revenue and operating-margin comparisons with decimal arithmetic,
+  exact source excerpts and separate percentage-point changes. No model call.
 - 60 synthetic documents across company, finance, HR, marketing, engineering,
   legal and executive folders, including dated reports and near-duplicate reference
   documents. Two PDFs preserve one-based page metadata.
@@ -81,7 +92,11 @@ flowchart TD
     FTS --> Fusion["Authorized candidates and rank fusion"]
     Retrieve --> Fusion
     Fusion --> Versions["Effective versions and optional local reranking"]
-    Versions --> Context["PII-redacted context with citation labels"]
+    Versions --> Plan["Local intent or bounded model plan on weak matches"]
+    Plan --> Check["Recheck selected sources, permissions and periods"]
+    Check --> Context["PII-redacted context with citation labels"]
+    Check --> Calculate["Local two-quarter arithmetic"]
+    Calculate --> Chat
     Context --> Answer["Groq GPT-OSS or labeled local extractive answer"]
     Answer --> Evidence["Source/quote validation or labeled local fallback"]
     Evidence --> Chat["Streamlit chat, sources and PDF pages"]
@@ -131,6 +146,11 @@ December 9, 2026. Account availability still requires a working key.
 Never commit `.env` or supply it to Docker at build time. An expired key cannot
 produce live answers; the UI shows fallback mode instead of silently claiming
 that the LLM answered.
+
+`PLANNER_MODE=auto` can send a redacted question and up to eight permitted
+passages to Groq when live mode is enabled. Use `PLANNER_MODE=local` to disable
+external planning, or `off` to disable the extra routing step. Only
+`ANSWER_MODE=extractive` disables **both** model stages regardless of key.
 
 Optional answer-quality features reuse the installed dependencies:
 
@@ -233,6 +253,7 @@ the whole collection; rebuild uploads afterward with `python -m app.bootstrap --
 pytest tests -q
 python evals/run_regression.py
 python evals/run_dialogue_checks.py
+python evals/run_semantic_checks.py
 python scripts/freeze_quality_dataset.py
 python evals/benchmark_quality.py
 ANSWER_MODE=extractive python evals/run_chatbot_checks.py
@@ -242,8 +263,9 @@ HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 python evals/benchmark_retrieval.py
 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 python scripts/load_test.py --requests 40 --workers 4
 ```
 
-The integrated local suite passes 292 tests: 271 application tests and 21 cloud
-release-control tests. Coverage includes migration, hybrid search, API sessions,
+The v1 candidate passed 348 tests and nine subtests locally. All 28 offline
+routing examples passed a separate [evaluation](evals/semantic_cases.json).
+Coverage includes migration, hybrid search, API sessions,
 request limits, timing, permission-aware chat history and conversational clarification. The earlier SQL
 persistence release passed 127 tests.
 Recorded results and benchmark scope are in
@@ -339,7 +361,7 @@ was tested as a local Python app; its updated container image has not been rebui
 
 ```text
 app/          Streamlit, FastAPI, authentication, RBAC, hybrid retrieval and SQLite storage
-data/sample_docs/  34 Markdown fixtures and two PDF fixtures
+data/sample_docs/  58 Markdown fixtures and two PDF fixtures, plus version metadata
 evals/        behavior cases, retrieval benchmarks, judge questions and separate results
 tests/        unit, Streamlit UI and security regression tests
 infra/        Azure preparation template and deployment limitations

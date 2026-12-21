@@ -207,7 +207,7 @@ synthetic-demo exception does not exempt private runtime accounts or API keys.
 
 ## Still Deliberately Deferred
 
-- An LLM-driven semantic planner beyond bounded local reference/topic resolution.
+- The bounded planner is now implemented in [v1](RELEASE_1.md); broader language coverage remains open.
 - Response caching with complete identity, history, source and permission invalidation.
 - Independently authored evaluation, broader live-judge coverage and calibrated thresholds.
 - OCR/table extraction and a full document approval/promotion workflow.

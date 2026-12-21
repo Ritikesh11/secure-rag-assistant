@@ -48,9 +48,17 @@ The latest retrieved context remains the source of facts.
 
 Responses include `response_type` (`answer`, `clarification`, `blocked`, `smalltalk`
 or `documents`) and `options` (display labels, when a choice is offered). A
-clarification has mode `no_generation`; it is not a live model answer. For example,
+local clarification has mode `no_generation`. A live model can also return
+a follow-up instead of an answer. For example,
 ask `marketing budget`, then send `spending` with the returned `conversation_id`.
 Full behavior and limits: [conversational chat](CONVERSATIONAL_CHAT.md).
+
+`planning` is server-owned and empty when no extra route is required. It can
+include `status`, `action`, `retrieval_query` and a bounded error code. A
+local search can precede a live answer. `mode=local_calculation` identifies
+computed comparisons with two source quotes and `evidence_status=calculated`.
+The API asks clients not to cache responses. Do not include sensitive search
+terms in URLs: access logs outside the application may record query strings.
 
 Evidence-enabled answers also return an `evidence` array of claim/source-ID/quote,
 title, version and page records. Each returned source includes its matching
@@ -87,7 +95,8 @@ and drafts never become downloadable through these routes.
 | `POST /questions` | Signed in | Authorized answer, citations, timings and saved turn IDs |
 | `GET /documents` | Signed in | Authorized document metadata |
 | `GET /documents/{id}` | Signed in | Download after fresh path/permission checks |
-| `GET /conversations` | Owner | Most recent visible conversations |
+| `GET /conversations?q=...` | Owner | Literal substring in titles, questions or answers (optional, 200 characters) |
+| `GET /conversations/{id}/transcript` | Owner | Plain text with titles/pages, no raw chunks, paths or usage metadata |
 | `GET /conversations/{id}` | Owner | Reauthorize and load saved turns |
 | `DELETE /conversations/{id}` | Owner | Delete chat and its turns |
 | `POST /conversations/{id}/turns/{turn}/feedback` | Owner | One atomic rating per turn |
@@ -98,6 +107,7 @@ and drafts never become downloadable through these routes.
 | `POST /admin/documents` | Admin | Multipart `file`, `department`, `classification` |
 | `GET /admin/logs/{kind}` | Admin | Formula-safe audit/usage/feedback CSV |
 | `GET /monitoring/performance` | Admin/executive | Aggregate local latency/failure statistics |
+| `GET /monitoring/quality` | Admin/executive | Saved turn outcomes and lifetime planner usage counters |
 
 Unknown and unauthorized document/conversation IDs both return 404. Validation
 errors do not echo submitted passwords. Unexpected errors return a generic 500.

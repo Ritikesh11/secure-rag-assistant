@@ -1,0 +1,64 @@
+{
+  "type": "live_semantic_smoke",
+  "generated_at": "2026-12-20T23:53:58.404852+00:00",
+  "dataset_sha256": "858e8f0719be3d16f6c014d4dc15599bba558e8e7f78793227827724088b6502",
+  "cases": [
+    {
+      "id": "apartment-work",
+      "question": "Is doing my job from my apartment okay?",
+      "passed": true,
+      "failures": [],
+      "response_type": "answer",
+      "answer": "Yes, you can work from your apartment as long as you have manager approval and do not exceed three remote days per week. [E1]",
+      "planning": {
+        "status": "local",
+        "action": "local_search",
+        "retrieval_query": "remote work remotely manager approval"
+      },
+      "titles": [
+        "Remote Work Policy"
+      ],
+      "generation_mode": "live_llm"
+    },
+    {
+      "id": "customer-records",
+      "question": "Who needs to sign off before I send customer records to someone else?",
+      "passed": true,
+      "failures": [],
+      "response_type": "answer",
+      "answer": "The data owner and the security team must both approve a customer data export before you send customer records to someone else. [E1]",
+      "planning": {
+        "status": "local",
+        "action": "local_search",
+        "retrieval_query": "customer data export procedure approve"
+      },
+      "titles": [
+        "Customer Data Export Procedure 2026"
+      ],
+      "generation_mode": "live_llm"
+    },
+    {
+      "id": "payslip-error",
+      "question": "There is an error on my payslip. How long do I have to get it fixed?",
+      "passed": true,
+      "failures": [],
+      "response_type": "answer",
+      "answer": "Payroll correction requests must be submitted within five business days of the pay date. [E1]",
+      "planning": {
+        "status": "local",
+        "action": "local_search",
+        "retrieval_query": "payroll policy correction requests submitted"
+      },
+      "titles": [
+        "Employee Payroll Policy"
+      ],
+      "generation_mode": "live_llm"
+    }
+  ],
+  "passed": 3,
+  "total": 3,
+  "complete": true,
+  "recorded_planner_attempts": 0,
+  "live_answer_events": 3,
+  "limitations": "Synthetic development examples, not independent semantic accuracy. Offline mode tests local behavior/safety, not LLM understanding. Live checks stop on API/quota/validation errors; a partial run is never a pass."
+}
