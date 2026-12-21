@@ -1,4 +1,19 @@
-# Free Cloud Checks And Verified Publication
+# Cloud checks and v1.0.0 release
+
+The first eligible GitHub release run is **Monday, December 21, 2026 at
+6 PM Eastern**. The scheduled event starts validation; actual publication is
+later. A failed or missed run leaves subsequent weekdays available through
+January 6, 2027. No laptop session is involved.
+
+The [pinned release candidate](https://github.com/Ritikesh11/secure-rag-assistant/tree/37947f5d5c29041bc13d3daebd937dfe752b488b)
+is not a moving branch approval. After successful validation and verified-branch
+promotion, the release step independently checks the live plan, candidate,
+verified branch, matching successful push CI, allowed event and date. It creates
+only the lightweight tag `v1.0.0` and the corresponding public GitHub Release.
+It refuses a conflicting tag. If creation is interrupted after tagging, a later
+run can resume at the release request. A published version is a no-op.
+The release does not update the application on `main`, deploy a server or upload
+private files. The tag and branch refer to the same reviewed source tree.
 
 The `Cloud review and verified branch` GitHub Actions workflow runs on standard
 GitHub-hosted Ubuntu runners. It does not use your Mac, Codex, an LLM API, Azure,
@@ -14,13 +29,13 @@ best-effort and can be delayed or dropped under load; it is not a precise alarm.
 On the first scheduled run after the window, only a small control job runs and
 the workflow disables itself. There are no further scheduled checks after that.
 
-Control-file pushes to main also trigger a checked publication; manual **Run
-workflow** defaults to a dry run. A manual run with **publish** enabled can update
-the verified branch after all checks. These extra verification runs do not add
+Control-file pushes to main and manual **Run workflow** default to dry runs.
+A manual run with **publish** enabled can update only the verified branch
+after all checks; only a scheduled event can create the release. These extra verification runs do not add
 days to the fixed schedule window.
 
 Only the explicitly reviewed SHA in `.github/release-plan.json` may be checked
-and published. It must be the current head of `codex/hybrid-api-history` on GitHub.
+and published. It must be the current head of `codex/portfolio-release` on GitHub.
 New source commits need another review and an explicit approval-file update.
 Work still present only on your laptop cannot be accessed or uploaded by Actions.
 
@@ -38,12 +53,13 @@ future candidate changes still need their own review and approval-file update.
 2. Check out trusted control scripts and the candidate in separate directories.
 3. With a read-only token, audit tracked files and all reachable commit/tree
    content, including deleted files, commit messages and extracted PDF text.
-4. Run the candidate's automated tests, Ruff checks, offline answer/retrieval
-   evaluations, and a 20-request/two-worker ASGI concurrency check.
+4. Run automated tests, Ruff, offline answer/retrieval, dialogue, semantic
+   routing, frozen quality gates and a 20-request/two-worker ASGI concurrency check.
 5. In a separate write-scoped job, reread the current approval and source head.
    If still valid, create or fast-forward `codex/verified-portfolio` to that same
    tested SHA. Refuse force updates, rewinds and divergent history.
-6. If the verified branch already has that SHA, do not write anything.
+6. If the verified branch already has that SHA, skip the branch write. The
+   scheduled release check still verifies the tag and publication separately.
 
 No new commits, generated features, dated placeholder files, author substitutions
 or backdated commits are created. No push to main or application deployment occurs.
@@ -85,9 +101,8 @@ private SQLite users, runtime JSONs, passwords or CSV logs.
 - Open repository **Actions > Cloud review and verified branch** for runs.
 - Open a run's **Summary** and job logs for the pinned SHA and actual results.
 - Review the verified branch and merge the application into main manually when ready.
-- To approve new work, review it, push it to the source branch, then update
-  `approved_commit` to its full SHA in the main-branch approval file. This is a
-  genuine approval change, not an automatic generated commit.
+- Future versions require reviewing the release tag, SHA, date, tests and
+  approval file together. Never repoint an existing version to new work.
 - After expiration, explicitly re-enable the workflow and approve a new bounded
   date window if more checks are wanted. The old local Codex schedule is paused
   only after an actual cloud run and verified publication succeed.
@@ -99,5 +114,6 @@ python -m unittest discover -s tests -p test_cloud_release.py
 ```
 
 References: [GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions),
+[release API](https://docs.github.com/en/rest/releases/releases#create-a-release),
 [schedule behavior](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule),
 [workflow-token event behavior](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow#triggering-a-workflow-from-a-workflow).

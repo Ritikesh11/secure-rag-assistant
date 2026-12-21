@@ -27,10 +27,18 @@ class FakeGitHub:
         self.visibility = False
         self.comparison = "ahead"
         self.writes = []
+        self.tag, self.release = None, None
+        self.runs = [dict(head_branch=release.SOURCE, head_sha=self.source, conclusion="success", id=1)]
 
     def call(self, path="", *, method="GET", data=None, missing_ok=False):
         if method != "GET":
             self.writes.append((method, path, data))
+            if path == "/releases":
+                self.release = data
+                return data
+            if data and data.get("ref", "").startswith("refs/tags/"):
+                self.tag = data["sha"]
+                return None
             if path.startswith("/git/refs"):
                 self.target = data["sha"]
             return None
@@ -44,6 +52,12 @@ class FakeGitHub:
             return {"object": {"sha": self.target}} if self.target else None
         if path.startswith("/compare/"):
             return {"status": self.comparison}
+        if path == "/git/ref/tags/v1.0.0":
+            return {"object": {"type": "commit", "sha": self.tag}} if self.tag else None
+        if path == "/releases/tags/v1.0.0":
+            return self.release
+        if path == "/actions/workflows/ci.yml/runs?event=push&head_sha="+release.RELEASE_SHA:
+            return {"workflow_runs": self.runs}
         raise AssertionError("Unexpected API endpoint.")
 
 
@@ -57,7 +71,50 @@ class ReleaseTests(unittest.TestCase):
         self.api = FakeGitHub(self.raw)
 
     def test_actual_plan_matches_the_reviewed_schema(self):
-        release.read_plan(PLAN.read_bytes())
+        self.assertEqual(release.read_plan(PLAN.read_bytes())["approved_commit"], release.RELEASE_SHA)
+
+    def release_v1(self, now=release.RELEASE_AT):
+        return release.release_once(self.api, self.plan["approved_commit"], self.digest, now=now)
+
+    def test_release_exact_tag_once_and_never_rewrite(self):
+        self.api.target = release.RELEASE_SHA
+        self.release_v1()
+        self.assertEqual(self.api.tag, release.RELEASE_SHA)
+        self.assertEqual(self.api.release["target_commitish"], release.RELEASE_SHA)
+        self.assertFalse(self.api.release["draft"])
+        self.assertIn("no write", self.release_v1())
+        self.assertEqual([w[1] for w in self.api.writes], ["/git/refs", "/releases"])
+
+    def test_release_reuses_verified_tag_after_partial_failure(self):
+        self.api.target = self.api.tag = release.RELEASE_SHA
+        self.release_v1()
+        self.assertEqual([w[1] for w in self.api.writes], ["/releases"])
+
+    def test_release_refuses_unverified_early_expired_or_conflicting_target(self):
+        with self.assertRaises(ValueError):
+            self.release_v1()
+        self.api.target = release.RELEASE_SHA
+        for day in (NOW, datetime(2026, 12, 21, 22, 59, tzinfo=UTC), datetime(2027,1,7,23,tzinfo=UTC)):
+            with self.assertRaises(ValueError):
+                self.release_v1(day)
+        self.api.tag = "a"*40
+        with self.assertRaises(ValueError):
+            self.release_v1()
+        self.assertFalse(self.api.writes)
+
+    def test_release_requires_latest_matching_success_and_live_approval(self):
+        self.api.target = release.RELEASE_SHA
+        success = self.api.runs[0]
+        for runs in ([], [{**success, "head_branch":"main"}], [success, {**success,"id":2,"conclusion":None}],
+                     [{**success, "conclusion":"failure"}]):
+            self.api.runs = runs
+            with self.assertRaises(ValueError):
+                self.release_v1()
+        self.api.runs = [success]
+        self.api.raw += b"\n"
+        with self.assertRaises(ValueError):
+            self.release_v1()
+        self.assertFalse(self.api.writes)
 
     def promote(self, **kwargs):
         return release.publish(self.api, self.plan["approved_commit"], self.digest, now=NOW, **kwargs)

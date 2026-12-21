@@ -1,5 +1,14 @@
 # Secure RAG Assistant
 
+**[v1.0.0 demo and benchmark results](https://github.com/Ritikesh11/secure-rag-assistant/blob/37947f5d5c29041bc13d3daebd937dfe752b488b/docs/RELEASE_1.md)**
+| [Browse the versioned source](https://github.com/Ritikesh11/secure-rag-assistant/tree/37947f5d5c29041bc13d3daebd937dfe752b488b)
+| [GitHub Releases](https://github.com/Ritikesh11/secure-rag-assistant/releases)
+
+The linked build adds local-first question planning, searchable transcripts and
+cited quarter-to-quarter comparisons. Try `Compare Q2 and Q3 2026 revenue and margin`
+as Priya, then as Maya to see the same question handled under different permissions.
+Use the linked source for these examples; the application on `main` is maintained separately.
+
 An internal document assistant built with Python, Streamlit, FastAPI, ChromaDB,
 SQLite and an optional Groq connection.
 Users receive answers from company-wide policies and documents their department
@@ -314,7 +323,8 @@ its results are not a production/network capacity guarantee.
 The [cloud check-and-publish workflow](docs/CLOUD_CHECKS.md) checks its explicitly
 approved candidate at 6 PM Eastern on 14 weekdays, even when the Mac is off.
 It does not silently change approval to a new commit when `main` changes.
-Successful checks may advance `codex/verified-portfolio`, never `main`.
+Successful scheduled checks may advance `codex/verified-portfolio` and publish
+the pinned v1.0.0 release once, never merge code into `main`.
 Unchanged work causes no new commits or pushes. No paid runner, model API, personal
 token, artifact upload or saved cache is required for this public-repository workflow.
 

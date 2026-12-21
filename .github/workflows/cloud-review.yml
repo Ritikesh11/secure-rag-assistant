@@ -93,11 +93,15 @@ jobs:
       - name: Run automated tests and static checks
         run: |
           pytest tests -q
-          python -m ruff check app tests evals/benchmark_retrieval.py scripts/load_test.py --select F
+          python -m ruff check app tests evals/benchmark_retrieval.py evals/run_dialogue_checks.py evals/run_semantic_checks.py evals/benchmark_quality.py scripts/load_test.py --select F
       - name: Run offline answer, retrieval and concurrency checks
         run: |
           python -m app.bootstrap --index
           python evals/run_regression.py --output .local/evidence/cloud/regression.json
+          python evals/run_dialogue_checks.py
+          python evals/run_semantic_checks.py
+          python scripts/freeze_quality_dataset.py
+          python evals/benchmark_quality.py
           python evals/run_chatbot_checks.py --output-dir .local/evidence/cloud
           python evals/benchmark_retrieval.py
           python scripts/load_test.py --requests 20 --workers 2
@@ -112,6 +116,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -122,13 +127,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CANDIDATE_SHA: ${{ needs.plan.outputs.candidate_sha }}
           PLAN_DIGEST: ${{ needs.plan.outputs.plan_digest }}
-          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && !inputs.publish }}
+          DRY_RUN: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.publish) }}
         run: |
           if [ "$DRY_RUN" = 'true' ]; then
             python scripts/cloud_release.py publish --expected-sha "$CANDIDATE_SHA" --plan-digest "$PLAN_DIGEST" --dry-run
           else
             python scripts/cloud_release.py publish --expected-sha "$CANDIDATE_SHA" --plan-digest "$PLAN_DIGEST"
           fi
+      - name: Publish v1.0.0 once at the scheduled time after verified promotion
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_SHA: ${{ needs.plan.outputs.candidate_sha }}
+          PLAN_DIGEST: ${{ needs.plan.outputs.plan_digest }}
+        run: python scripts/cloud_release.py release --expected-sha "$CANDIDATE_SHA" --plan-digest "$PLAN_DIGEST"
 
   stop-after-window:
     needs: plan

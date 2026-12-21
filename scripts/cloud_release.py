@@ -14,8 +14,11 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 REPOSITORY = "Ritikesh11/secure-rag-assistant"
-SOURCE = "codex/hybrid-api-history"
+SOURCE = "codex/portfolio-release"
 TARGET = "codex/verified-portfolio"
+RELEASE_TAG = "v1.0.0"
+RELEASE_SHA = "37947f5d5c29041bc13d3daebd937dfe752b488b"
+RELEASE_AT = datetime(2026, 12, 21, 18, tzinfo=ZoneInfo("America/New_York"))
 WORKFLOW = "cloud-review.yml"
 PLAN_PATH = ".github/release-plan.json"
 
@@ -147,6 +150,54 @@ def publish(api, expected_sha, expected_digest, *, dry_run=False, now=None):
     return "Published the tested commit to "+TARGET+"; no new commit was created."
 
 
+def release_once(api, expected_sha, expected_digest, *, now=None):
+    """Publish only a verified, pinned commit. Never replace an existing Git tag or release."""
+    now = now or datetime.now(UTC)
+    require_public(api.call())
+    raw, plan = live_plan(api)
+    if (expected_sha != RELEASE_SHA or expected_sha != plan["approved_commit"]
+            or hashlib.sha256(raw).hexdigest() != expected_digest):
+        raise ValueError("Release approval changed.")
+    if not window(plan, now)[0] or now < RELEASE_AT:
+        raise ValueError("Outside release window.")
+    require_approved_source(api, plan)
+    verified = api.call("/git/ref/heads/"+TARGET)
+    if not verified or verified["object"]["sha"] != expected_sha:
+        raise ValueError("Verified branch differs from the release candidate.")
+    tag_path = "/git/ref/tags/"+RELEASE_TAG
+    tag = api.call(tag_path, missing_ok=True)
+    if tag and (tag["object"]["type"] != "commit" or tag["object"]["sha"] != expected_sha):
+        raise ValueError("Existing release tag points elsewhere.")
+    existing = api.call("/releases/tags/"+RELEASE_TAG, missing_ok=True)
+    if existing:
+        if not tag or existing.get("draft") or existing.get("prerelease"):
+            raise ValueError("Refusing to replace an existing release.")
+        return "v1.0.0 already published at the approved commit; no write performed."
+    runs = api.call("/actions/workflows/ci.yml/runs?event=push&head_sha="+expected_sha)
+    latest = max((r for r in runs["workflow_runs"] if r["head_sha"] == expected_sha
+                  and r["head_branch"] == SOURCE), key=lambda r: r["id"], default=None)
+    if not latest or latest["conclusion"] != "success":
+        raise ValueError("Candidate push CI is missing or not green.")
+    if not tag:
+        api.call("/git/refs", method="POST", data={"ref":"refs/tags/"+RELEASE_TAG, "sha":expected_sha})
+    # A failed release request may leave a correct tag. Reuse it on the next scheduled run.
+    observed = api.call(tag_path)
+    if observed["object"]["type"] != "commit" or observed["object"]["sha"] != expected_sha:
+        raise ValueError("Release tag verification failed.")
+    created = api.call("/releases", method="POST", data={
+        "tag_name": RELEASE_TAG, "target_commitish": expected_sha,
+        "name": "Secure RAG Assistant v1.0.0",
+        "body": "Local-first question planning, cited quarterly comparisons, searchable conversations "
+                "and role-checked monitoring. Run locally without a model key.\n\n"
+                "[Demo, test results and limitations](https://github.com/"+REPOSITORY+"/blob/"
+                +expected_sha+"/docs/RELEASE_1.md)",
+        "draft": False, "prerelease": False,
+    })
+    if created.get("tag_name") != RELEASE_TAG or created.get("draft") is not False:
+        raise ValueError("Could not verify release creation.")
+    return "Published v1.0.0 from "+expected_sha
+
+
 def stop_expired(api, now=None):
     require_public(api.call())
     _, plan = live_plan(api)
@@ -165,7 +216,7 @@ def emit(message):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", choices=["plan", "publish", "stop"])
+    parser.add_argument("operation", choices=["plan", "publish", "release", "stop"])
     parser.add_argument("--plan", type=Path, default=Path(PLAN_PATH))
     parser.add_argument("--expected-sha")
     parser.add_argument("--plan-digest")
@@ -182,6 +233,10 @@ def main():
                     for key, value in result.items():
                         handle.write(f"{key}={value}\n")
             emit(json.dumps(result, sort_keys=True))
+        elif args.operation == "release":
+            if os.environ.get("GITHUB_EVENT_NAME") != "schedule" or args.dry_run:
+                raise ValueError("Only the scheduled event can publish a release.")
+            emit(release_once(api, args.expected_sha, args.plan_digest))
         elif args.operation == "publish":
             if not args.expected_sha or not args.plan_digest:
                 raise ValueError("The tested SHA and original approval digest are required.")
